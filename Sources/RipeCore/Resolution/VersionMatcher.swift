@@ -55,6 +55,17 @@ enum VersionMatcher {
         {
             return Result(order: nil, basis: "\(basis): \(version.raw) looks like a placeholder the app never set")
         }
+        // DBX: Homebrew's 0.6.70 installs a bundle that calls itself 0.6.70-beta.20261112.1. A
+        // catalog lists releases, so a beta of exactly its version may be that release. (Labels
+        // that aren't pre-release markers, like `-latest`, already can't be ordered.)
+        let width = max(mine.count, theirs.count)
+        if latest.prerelease.isEmpty, padded(mine, to: width) == padded(theirs, to: width),
+            version.order(comparedTo: latest) == .older
+        {
+            return Result(
+                order: nil, basis: "\(basis): a catalog lists releases, so this may be the \(latest.raw) release itself"
+            )
+        }
         let isPrefix = theirs.count > mine.count && Array(theirs.prefix(mine.count)) == mine
         // WeChat 4.1.15 (270102) against `4.1.15.22,270102`: the same build is the same release.
         if isPrefix || theirs == mine, let build = installed.build, let releaseBuild = release.build,

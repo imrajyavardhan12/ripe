@@ -2,6 +2,14 @@
 
 Ripe's headline metric is its false-positive rate: how often it claims an update that isn't real. It's measured two ways: the [Accuracy workflow](../.github/workflows/accuracy.yml) installs the latest version of popular apps on clean Macs every week and fails on any reported update, and each release gets a run on a real, everyday Mac. Notable runs are recorded here, newest first. When a verdict is wrong, the fix lands with a test built from the real case.
 
+## 2026-11-29 · maintainer's Mac (macOS 27, Apple silicon) · 0.5.0-dev
+
+33 apps: 16 ripe, 10 up to date, 7 unknown, 26 s (cold cache). No false positives. The big jumps are real: Claude 4.23118 → 7.37095 matches Anthropic's own update feed (`RELEASES.json`, 2026-11-24), and Raycast 2.14.1.0 is the cask's version for macOS 26 and later (its `variations` keep Sequoia and older on 1.104.39, which Ripe resolves per host). Codenotch's Sparkle feed still answers 404.
+
+## 2026-11-15 / 16 / 23 · Accuracy workflow · 0.5.0-dev
+
+**1 false positive, on all three machines (extended list, 2026-11-15):** DBX. Homebrew's `dbx` 0.6.70 installs a bundle whose version reads `0.6.70-beta.20261112.1`, so the beta label ranked it below 0.6.70. A catalog (Homebrew, App Store) lists releases, so a beta of exactly the catalog's version is now unknown, not outdated; a newer release still counts, and an app's own Sparkle feed keeps the strict rule (`VersionMatcherTests.aCatalogReleaseMayCarryABetaLabel`). The core-list runs of 2026-11-16 and 2026-11-23 passed on Intel, but GitHub never assigned an arm64 runner (no steps ran; cancelled after 15 minutes in the queue, under GitHub's "capacity constraints" notice): not a Ripe failure.
+
 ## 2026-10-30 · maintainer's Mac (macOS 27, Apple silicon) · pre-release v0.4.1
 
 33 apps: 19 ripe, 7 up to date, 7 unknown, 2.5 s. No false positives: every installed version matches the app's `Info.plist`, and the new updates are upstream releases since the last run (Brave, Cryptomator, Helium, Hopper, KeePassXC 2.8.0, LM Studio, Mullvad Browser 16.0, OnionShare, Postman, Proton Pass, Xcode 27.2, WhatsApp, Zed). New unknown: Holdall (the maintainer's own app, no source). The fix in this release, versions from the enclosure Ripe downloads, changed no verdict here: before and after gave identical results for every app. The Pick workflow passed on both machines after the merge; the scheduled Accuracy runs of 2026-10-19 and 2026-10-26 passed.
