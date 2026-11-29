@@ -123,7 +123,7 @@ The compiled catalog (`index.json`, built and validated by the orchard repo's CI
 **Cask matching**, the heuristic the whole product leans on:
 1. Build a compact index once per cask ETag: app filename → casks, bundle ID → casks. Bundle IDs come from `uninstall[].quit`, `uninstall[].signal`, and zap paths shaped like `~/Library/Preferences/<id>.plist` or `.../Caches/<id>`.
 2. Bundle ID match = strong. Filename match with no conflicting bundle ID = medium. Filename match whose cask names a *different* bundle ID = rejected.
-3. Several candidates: a cask Homebrew installed (matching by name or bundle ID) wins outright; otherwise a channel cask (`@nightly`, `@beta`) is dropped whenever a stable cask matches with medium confidence or better (Freelens: only `freelens@nightly` listed the bundle ID, which used to make the nightly win). Then a cask that matches both name and bundle ID beats one that matches the bundle ID alone (`chatgpt` vs `codex-app`, which both quit `com.openai.codex`); then the brew-installed token; then the token without `@` (stable channel). Still tied with different tokens → low confidence.
+3. Several candidates: a cask Homebrew installed *at this app's path* (matching by name or bundle ID) wins outright, so a stable second copy of an app Homebrew installed as `@beta` is matched to the stable cask; otherwise a channel cask (`@nightly`, `@beta`) is dropped whenever a stable cask matches with medium confidence or better (Freelens: only `freelens@nightly` listed the bundle ID, which used to make the nightly win). Then a cask that matches both name and bundle ID beats one that matches the bundle ID alone (`chatgpt` vs `codex-app`, which both quit `com.openai.codex`); then the brew-installed token; then the token without `@` (stable channel). Still tied with different tokens → low confidence.
 4. Resolve `variations` for this host (`arm64_<codename>` on Apple silicon, `<codename>` on Intel, else base). Skip `version: latest` and disabled casks.
 5. Split `short,build` versions: compare the short part to `CFBundleShortVersionString`, the build part to `CFBundleVersion` only when the short parts are equal.
 
@@ -137,7 +137,7 @@ For each app, take the outcomes in authority order:
 4. `.outdated` requires confidence ≥ medium. A weak match that looks outdated is reported as `.unknown("possible update 2.1 → 2.3, low-confidence match")`, never as `.outdated`.
 5. No applicable source → `.unknown("no update source")`. These are orchard's backlog.
 
-`managedBy` is set independently: Caskroom directory present → `.homebrew(token)`; App Store receipt → `.appStore`; Sparkle/Electron → `.selfUpdating`. `ripe pick` uses it to delegate.
+`managedBy` is set independently: the cask installed *this* bundle → `.homebrew(token)` (the receipt's `app` artifacts under the `appdir` in `.metadata/config.json`, in Homebrew's order: `explicit`, then `env` from `HOMEBREW_CASK_OPTS`, then `default`; so a second copy elsewhere isn't Homebrew's; a receipt that names no app, from an old install or a `.pkg` cask, falls back to the Caskroom directory being present); App Store receipt → `.appStore`; Sparkle/Electron → `.selfUpdating`. `ripe pick` uses it to delegate.
 
 ## 7. Versions (the hardest part)
 

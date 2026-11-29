@@ -18,7 +18,8 @@ extension Machine {
         architecture: Architecture = .arm64,
         country: String = "in",
         homebrewCasks: Set<String> = [],
-        tapCasks: [TapCask] = []
+        tapCasks: [TapCask] = [],
+        homebrewAppPaths: [String: Set<String>] = [:]
     ) -> Machine {
         guard let version = Version(macOS) else { preconditionFailure("bad test macOS version \(macOS)") }
         return Machine(
@@ -26,7 +27,8 @@ extension Machine {
             architecture: architecture,
             storeCountry: country,
             homebrewCasks: homebrewCasks,
-            tapCasks: tapCasks
+            tapCasks: tapCasks,
+            homebrewAppPaths: homebrewAppPaths
         )
     }
 }
