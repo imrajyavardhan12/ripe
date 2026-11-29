@@ -108,6 +108,23 @@ struct VersionMatcherTests {
         #expect(order("0.0.2", vs: release("0.1.0")) == .older)
     }
 
+    @Test func aCatalogReleaseMayCarryABetaLabel() {
+        // DBX (accuracy run, extended list, 2026-11-15): Homebrew's 0.6.70 installs a bundle that
+        // calls itself 0.6.70-beta.20261112.1. A catalog lists releases, so a beta of exactly its
+        // version may be that release.
+        let dbx = VersionMatcher.compare(
+            AppVersion(short: "0.6.70-beta.20261112.1", build: nil), with: release("0.6.70"))
+        #expect(dbx.order == nil)
+        #expect(dbx.basis.contains("may be the 0.6.70 release itself"))
+        #expect(order("2.0b3", vs: release("2.0.0")) == nil)
+        // A newer release is still an update, a beta of an older one is still behind, and the
+        // app's own feed keeps Sparkle's rule (a beta is older than its release).
+        #expect(order("0.6.70-beta.1", vs: release("0.6.71")) == .older)
+        #expect(order("0.6.69-beta.1", vs: release("0.6.70")) == .older)
+        #expect(order("2.0b3", build: nil, vs: release("2.0", comparison: .bundleVersion)) == .older)
+        #expect(order("2.0b3", vs: release("2.0b4")) == .older)
+    }
+
     @Test func caskBuildPartIsDisplayOnly() {
         // `6.0,9001`: the build part may be a download ID, never compared.
         #expect(order("6.0", build: "1", vs: release("6.0", build: "9001")) == .same)
