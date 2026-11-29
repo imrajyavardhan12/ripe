@@ -104,4 +104,24 @@ struct ResolverTests {
         let other = resolver.resolve(Self.obs, outcomes: [.homebrewCask: cask("32.2.2", token: "obs@beta")])
         #expect(other.managedBy == .selfUpdating)
     }
+
+    /// The demo runner had Homebrew's Firefox and its own copy; both read as Homebrew-managed, so
+    /// `ripe pick` would have run `brew upgrade` and left the other copy stale.
+    @Test func aSecondCopyOfAHomebrewAppIsNotHomebrews() {
+        let machine = Machine.test(
+            homebrewCasks: ["firefox"], homebrewAppPaths: ["firefox": ["/applications/firefox.app"]])
+        let resolver = Resolver(machine: machine)
+        func firefox(at path: String) -> InstalledApp {
+            InstalledApp(
+                name: "Firefox", bundleID: "org.mozilla.firefox", url: URL(filePath: path),
+                version: AppVersion(short: "140.0", build: nil), signals: .init())
+        }
+        let outcome: [SourceID: SourceOutcome] = [.homebrewCask: cask("146.0", token: "firefox")]
+
+        let homebrews = resolver.resolve(firefox(at: "/Applications/Firefox.app"), outcomes: outcome)
+        #expect(homebrews.managedBy == .homebrew(token: "firefox"))
+        let second = resolver.resolve(firefox(at: "/Users/me/Applications/Firefox.app"), outcomes: outcome)
+        #expect(second.managedBy == ManagedBy.none)
+        #expect(second.verdict.release?.version == "146.0", "still reported; only the update route changes")
+    }
 }

@@ -68,6 +68,21 @@ struct TapCaskTests {
         #expect(TapCaskReader.read(token: "x", receipt: receipt(tap: "a/b", path: sneaky), tapsRoot: taps) == nil)
     }
 
+    @Test func appNamesFollowTheTarget() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "taps-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let casks = root.appending(path: "Library/Taps/a/homebrew-b/Casks")
+        try FileManager.default.createDirectory(at: casks, withIntermediateDirectories: true)
+        let file = casks.appending(path: "foo.rb")
+        try Data("cask \"foo\" do\n  version '1.0'\nend\n".utf8).write(to: file)
+        let receipt = Data(
+            #"{"source": {"tap": "a/b", "path": "\#(file.path)"}, "uninstall_artifacts": [{"app": ["Foo-arm64.app", {"target": "Foo.app"}]}]}"#
+                .utf8)
+        let cask = TapCaskReader.read(
+            token: "foo", receipt: receipt, tapsRoot: root.appending(path: "Library/Taps").path + "/")
+        #expect(cask?.appNames == ["Foo.app"])
+    }
+
     @Test func tapCaskDecidesForTheAppItInstalled() throws {
         let aerospace = TapCask(
             token: "aerospace", tap: "nikitabobko/tap", version: "0.22.0", appNames: ["AeroSpace.app"])

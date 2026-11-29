@@ -4,7 +4,11 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 
 ## [Unreleased]
 
+**New**
 - Tab completion for app names: `ripe pick Pro⇥` completes to `ripe pick Proton\ Pass`, in `pick`, `why`, `skip` (installed apps) and `unskip` (skipped apps). It only looks at the Applications folders, so it's instant and works offline.
+
+**`ripe pick`**
+- `ripe pick` hands an app to `brew upgrade` only when Homebrew installed that copy. A second copy of a Homebrew app (in `~/Applications`, or one you downloaded yourself) used to be sent to brew too, which updated Homebrew's copy and left that one as it was. Ripe now reads where each cask put its apps from Homebrew's install receipt.
 
 ## [0.4.1] - 2026-10-30
 

@@ -16,16 +16,28 @@ public struct Machine: Sendable, Hashable {
     public var homebrewCasks: Set<String>
     /// Installed casks from third-party taps, which the public cask API doesn't list.
     public var tapCasks: [TapCask]
+    /// Where each installed cask put its apps (`CaskAppLocations.pathKey`), from its receipt.
+    /// Casks whose receipt names no app are absent.
+    public var homebrewAppPaths: [String: Set<String>]
 
     public init(
         macOSVersion: Version, architecture: Architecture, storeCountry: String, homebrewCasks: Set<String> = [],
-        tapCasks: [TapCask] = []
+        tapCasks: [TapCask] = [], homebrewAppPaths: [String: Set<String>] = [:]
     ) {
         self.macOSVersion = macOSVersion
         self.architecture = architecture
         self.storeCountry = storeCountry
         self.homebrewCasks = homebrewCasks
         self.tapCasks = tapCasks
+        self.homebrewAppPaths = homebrewAppPaths
+    }
+
+    /// Whether the cask `token` installed the bundle at `url`, so `brew upgrade` would update this
+    /// copy and not another one. When the receipt names no app, the Caskroom folder is all there is.
+    public func homebrewInstalled(_ token: String, at url: URL) -> Bool {
+        guard homebrewCasks.contains(token) else { return false }
+        guard let paths = homebrewAppPaths[token] else { return true }
+        return paths.contains(CaskAppLocations.pathKey(url))
     }
 
     /// Homebrew's name for this macOS release, used as a key in cask `variations`.
@@ -49,7 +61,9 @@ public struct Machine: Sendable, Hashable {
             architecture: hardwareArchitecture(),
             storeCountry: storeCountry(environment: environment),
             homebrewCasks: installedCasks(environment: environment),
-            tapCasks: TapCaskReader.installed(prefixes: homebrewPrefixes(environment: environment))
+            tapCasks: TapCaskReader.installed(prefixes: homebrewPrefixes(environment: environment)),
+            homebrewAppPaths: CaskAppLocations.installed(
+                prefixes: homebrewPrefixes(environment: environment), home: NSHomeDirectory())
         )
     }
 

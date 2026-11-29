@@ -56,7 +56,10 @@ public struct HomebrewCaskSource: UpdateSource {
     /// `nil` when no cask mentions the app.
     static func outcome(for app: InstalledApp, in index: CaskIndex, machine: Machine) -> SourceOutcome? {
         if let tapped = tapOutcome(for: app, on: machine) { return tapped }
-        guard let match = match(app, in: index, installedTokens: machine.homebrewCasks) else { return nil }
+        // Only a cask that installed this very copy describes it: a stable second copy of an app
+        // Homebrew installed as `@beta` must be matched to the stable cask.
+        let installedHere = machine.homebrewCasks.filter { machine.homebrewInstalled($0, at: app.url) }
+        guard let match = match(app, in: index, installedTokens: installedHere) else { return nil }
         let cask = match.cask
         guard cask.isVersioned else {
             return .failed("cask \(cask.token) doesn't track versions (version: latest)")

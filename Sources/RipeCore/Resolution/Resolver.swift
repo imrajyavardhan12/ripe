@@ -66,7 +66,7 @@ struct Resolver: Sendable {
     private func managedBy(_ app: InstalledApp, outcomes: [SourceID: SourceOutcome]) -> ManagedBy {
         if app.signals.isFromAppStore { return .appStore }
         if case .found(let release, _, _)? = outcomes[.homebrewCask], let token = release.caskToken,
-            machine.homebrewCasks.contains(token)
+            machine.homebrewInstalled(token, at: app.url)
         {
             return .homebrew(token: token)
         }

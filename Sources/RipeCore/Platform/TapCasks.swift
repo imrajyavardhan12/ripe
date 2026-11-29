@@ -54,22 +54,27 @@ enum TapCaskReader {
         }
     }
 
-    /// An artifact's arguments: strings (paths) mixed with option dictionaries (`target:`).
+    /// An artifact's arguments: strings (paths) mixed with option dictionaries (`target:`). Any
+    /// other shape is skipped rather than failing the whole receipt.
     struct AnyArtifact: Decodable {
-        var strings: [String]
+        var strings: [String] = []
+        var target: String?
+
         init(from decoder: any Decoder) throws {
-            var container = try decoder.unkeyedContainer()
-            var strings: [String] = []
+            guard var container = try? decoder.unkeyedContainer() else { return }
             while !container.isAtEnd {
                 if let value = try? container.decode(String.self) {
                     strings.append(value)
+                } else if let options = try? container.decode(Options.self) {
+                    target = options.target ?? target
                 } else {
+                    // A failed decode doesn't advance the container; this one always succeeds.
                     _ = try? container.decode(Skip.self)
                 }
             }
-            self.strings = strings
         }
-        private struct Skip: Decodable {}
+        private struct Options: Decodable { var target: String? }
+        private struct Skip: Decodable { init(from decoder: any Decoder) throws {} }
     }
 
     static func read(token: String, receipt data: Data, tapsRoot: String) -> TapCask? {
@@ -80,8 +85,8 @@ enum TapCaskReader {
             let source = try? String(contentsOfFile: path, encoding: .utf8),
             let version = literalVersion(in: source)
         else { return nil }
-        let apps = (receipt.uninstallArtifacts ?? []).flatMap { $0["app"]?.strings.prefix(1) ?? [] }
-            .map { URL(filePath: $0).lastPathComponent }
+        let apps = (receipt.uninstallArtifacts ?? []).compactMap { $0["app"] }
+            .compactMap { app in (app.target ?? app.strings.first).map { URL(filePath: $0).lastPathComponent } }
         guard !apps.isEmpty else { return nil }
         return TapCask(token: token, tap: tap, version: version, appNames: apps)
     }

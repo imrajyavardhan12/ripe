@@ -96,6 +96,17 @@ struct HomebrewCaskSourceTests {
         let onePassword = InstalledApp.test("1Password.app", bundleID: "com.1password.1password", version: "8.12.30")
         #expect(match(onePassword)?.cask.token == "1password")
         #expect(match(onePassword, installed: ["1password@beta"])?.cask.token == "1password@beta")
+
+        // Homebrew's beta in /Applications, and a stable copy the user downloaded elsewhere: only
+        // Homebrew's copy is the beta (found in review: the second copy was offered the beta).
+        let machine = Machine.test(
+            homebrewCasks: ["1password@beta"], homebrewAppPaths: ["1password@beta": ["/applications/1password.app"]])
+        let secondCopy = InstalledApp(
+            name: "1Password", bundleID: "com.1password.1password",
+            url: URL(filePath: "/Users/me/Applications/1Password.app"),
+            version: AppVersion(short: "8.12.30", build: nil), signals: .init())
+        #expect(release(onePassword, machine: machine)?.0.caskToken == "1password@beta")
+        #expect(release(secondCopy, machine: machine)?.0.caskToken == "1password")
     }
 
     @Test func channelCaskNeverBeatsAStableNameMatch() throws {
