@@ -21,6 +21,29 @@ struct SkipListTests {
         #expect(skips.rule(for: Self.raycast, release: release("2.6.1")) == nil, "a newer fix must show up again")
     }
 
+    @Test func aNewerSparkleBuildOfTheSameVersionShowsAgain() {
+        // Sparkle compares builds: 2.0 (101) after a skipped 2.0 (100) is a new release.
+        func sparkle(_ version: String, build: String) -> Release {
+            Release(version: version, build: build, source: .sparkle, comparison: .bundleVersion)
+        }
+        var skips = SkipList()
+        skips.skip(Self.raycast, release: sparkle("2.0", build: "100"))
+        #expect(skips.entry(for: Self.raycast.bundleID)?.versions == ["2.0 (100)"])
+        #expect(skips.rule(for: Self.raycast, release: sparkle("2.0", build: "100")) == .version("2.0 (100)"))
+        #expect(skips.rule(for: Self.raycast, release: sparkle("2.0", build: "99")) == .version("2.0 (100)"))
+        #expect(skips.rule(for: Self.raycast, release: sparkle("2.0", build: "101")) == nil)
+        #expect(skips.rule(for: Self.raycast, release: sparkle("2.1", build: "110")) == nil)
+        #expect(
+            skips.rule(for: Self.raycast, release: sparkle("2.1", build: "90")) == nil,
+            "a newer version shows even when the vendor reset its builds")
+        // A catalog compares versions: the same version is still the skipped one.
+        #expect(skips.rule(for: Self.raycast, release: release("2.0")) == .version("2.0 (100)"))
+        // A catalog release is skipped by version alone, as before.
+        var plain = SkipList()
+        plain.skip(Self.raycast, release: release("2.6.0.0"))
+        #expect(plain.entry(for: Self.raycast.bundleID)?.versions == ["2.6.0.0"])
+    }
+
     @Test func alwaysHidesEverythingUntilUnskipped() {
         var skips = SkipList()
         skips.skipAlways(Self.raycast)

@@ -14,6 +14,8 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 - When an update stops after Ripe has quit the app (for example, the old version can't be moved to the Trash), the app is reopened. Before, it stayed closed.
 **Fewer false updates**
 - A version from a third-party Homebrew tap now applies only to the copy of the app that tap installed, read from Homebrew's install receipt. Before, any app with the same file name got the tap's version, so an unrelated app that happened to share the name could show a false update. Found in review.
+**`ripe skip`**
+- Skipping an update from an app's own Sparkle feed now skips that build (`2.0 (100)` in `skips.json`), so a later build of the same version, which the app's updater would offer, shows up again. Skips recorded before stay as they were. Found in review.
 
 ## [0.5.0] - 2026-12-24
 
