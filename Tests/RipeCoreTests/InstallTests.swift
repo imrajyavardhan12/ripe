@@ -495,7 +495,7 @@ struct InstallerTests {
 
         func installer(
             installedTeam: String? = "TEAM123", downloadTeam: String? = "TEAM123", apps: FakeApps = FakeApps(),
-            downloadPassesGatekeeper: Bool = true
+            downloadPassesGatekeeper: Bool = true, trash: (any Trash)? = nil
         ) -> Installer {
             Installer(
                 environment: .init(
@@ -504,7 +504,7 @@ struct InstallerTests {
                         installed: SigningIdentity(teamID: installedTeam, isAdHoc: installedTeam == nil),
                         download: SigningIdentity(teamID: downloadTeam, isAdHoc: downloadTeam == nil),
                         downloadPassesGatekeeper: downloadPassesGatekeeper),
-                    apps: apps, trash: FolderTrash(folder: sandbox.url("Trash")),
+                    apps: apps, trash: trash ?? FolderTrash(folder: sandbox.url("Trash")),
                     tools: HandOffTools(brew: nil, mas: nil),
                     machine: .test(), workDirectory: sandbox.url("work"), journalDirectory: sandbox.url("journal")))
         }
@@ -579,7 +579,7 @@ struct InstallerTests {
         switch scenario {
         case "updated while downloading":
             selfUpdate()
-            apps = FakeApps()
+            apps = FakeApps(running: true)
         case "updated on quit": apps = FakeApps(running: true, onQuit: selfUpdate)
         default: apps = FakeApps(running: true, onQuit: { try? FileManager.default.removeItem(at: url) })
         }
@@ -599,8 +599,42 @@ struct InstallerTests {
             #expect(await apps.launched == [url], "Ripe quit it, so Ripe reopens it")
         default:
             #expect(setup.installedVersion == "3.0")
+            #expect(await apps.running, "noticed before quitting: the app is left running")
             #expect(await apps.launched == [])
         }
+    }
+
+    @Test func aBuildOnlyChangeIsNamedInTheRefusal() async throws {
+        let setup = try await Setup()
+        defer { setup.sandbox.remove() }
+        let url = setup.installed.url
+        let bump: @Sendable () -> Void = {
+            let info: [String: Any] = [
+                "CFBundleIdentifier": "dev.example.tool", "CFBundleShortVersionString": "1.0", "CFBundleVersion": "101",
+            ]
+            let data = try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            try? data?.write(to: url.appending(path: "Contents/Info.plist"))
+        }
+        let apps = FakeApps(running: true, onQuit: bump)
+        let error = try await #require(throws: InstallError.self) {
+            try await setup.installer(apps: apps).run(setup.plan)
+        }
+        #expect(error.message.contains("it was 1.0, now 1.0 (101)"))
+    }
+
+    @Test func anyFailureAfterQuittingReopensTheApp() async throws {
+        struct RefusingTrash: Trash {
+            func trash(_ url: URL) throws -> URL { throw CocoaError(.fileWriteNoPermission) }
+        }
+        let setup = try await Setup()
+        defer { setup.sandbox.remove() }
+        let apps = FakeApps(running: true)
+        let error = try await #require(throws: InstallError.self) {
+            try await setup.installer(apps: apps, trash: RefusingTrash()).run(setup.plan)
+        }
+        #expect(error.message.contains("Nothing was changed"))
+        #expect(setup.installedVersion == "1.0")
+        #expect(await apps.launched == [setup.installed.url])
     }
 
     @Test func refusesATamperedDownload() async throws {
