@@ -8,7 +8,7 @@ Ripe's headline metric is its false-positive rate: how often it claims an update
 
 ## 2026-12-24 · maintainer's Mac (macOS 27, Apple silicon) · 0.5.0-dev
 
-34 apps: 17 ripe, 10 up to date, 7 unknown; identical before and after the revision fix.
+34 apps: 17 ripe, 10 up to date, 7 unknown; identical before and after the revision fix. Each of the 17 checked against its evidence before tagging 0.5.0: no false positives (Claude 19.39161.4 → 19.56994.1 per Homebrew; Hopper's Sparkle build 42.6316032 → 42.6320128).
 
 ## 2026-11-29 · maintainer's Mac (macOS 27, Apple silicon) · 0.5.0-dev
 
