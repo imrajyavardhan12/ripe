@@ -115,6 +115,7 @@ struct WhyCommand: AsyncParsableCommand {
         } else {
             let renderer = ReportRenderer(terminal: .current(), tools: .find())
             print(matches.map(renderer.renderWhy).joined(separator: "\n\n"))
+            if let note = renderer.staleNote(report) { print("\n" + note) }
         }
     }
 }

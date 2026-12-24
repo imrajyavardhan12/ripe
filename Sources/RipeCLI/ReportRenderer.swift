@@ -126,7 +126,20 @@ struct ReportRenderer {
         var hints = ["`ripe why <app>` explains any result"]
         if hintAll { hints.append("`ripe --all` lists every app") }
         lines.append(terminal.style(hints.joined(separator: "; ") + ".", .dim))
+        if let note = staleNote(report) { lines.append(note) }
         return lines.joined(separator: "\n")
+    }
+
+    /// Says when some answers came from an expired cached copy because a source was unreachable.
+    func staleNote(_ report: Report) -> String? {
+        guard let since = report.staleSince else { return nil }
+        let hours = max(0, report.generatedAt.timeIntervalSince(since)) / 3600
+        let age =
+            hours < 48
+            ? "\(max(1, Int(hours))) hour\(Int(hours) > 1 ? "s" : "")" : "\(Int(hours / 24)) days"
+        return terminal.style(
+            "Offline: some answers come from data saved \(age) ago, so a newer release may be missing. "
+                + "Run `ripe` again when online.", .yellow)
     }
 
     /// Shows build numbers only when the visible versions are equal but builds differ.

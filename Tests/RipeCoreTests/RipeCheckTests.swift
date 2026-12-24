@@ -47,6 +47,43 @@ struct RipeCheckTests {
         #expect(verdicts["Homemade"] == .unknown(.noSource))
     }
 
+    @Test func anOfflineRunSaysHowOldItsDataIs() async throws {
+        struct OfflineHTTP: HTTPClient {
+            let fetchedAt: [String: Date]
+            func get(_ request: HTTPRequest) async throws -> HTTPResponse {
+                guard let date = fetchedAt[request.url.absoluteString] else { throw HTTPError.offline }
+                return HTTPResponse(url: request.url, status: 200, body: Data(), cache: .stale, fetchedAt: date)
+            }
+        }
+        struct Fetching: UpdateSource {
+            let id = SourceID.sparkle
+            let urls: [String]
+            func applies(to app: InstalledApp) -> Bool { true }
+            func check(_ apps: [InstalledApp], context: SourceContext) async -> [InstalledApp.ID: SourceOutcome] {
+                for case let url? in urls.map(URL.init(string:)) {
+                    _ = try? await context.http.get(HTTPRequest(url: url, cacheTTL: 60))
+                }
+                return [:]
+            }
+        }
+        let fixture = try AppFixture()
+        defer { fixture.remove() }
+        try fixture.app(
+            "Tool.app", info: ["CFBundleIdentifier": "dev.example.tool", "CFBundleShortVersionString": "1.0"])
+        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        let http = OfflineHTTP(fetchedAt: [
+            "https://a.example/1": old.addingTimeInterval(3600), "https://a.example/2": old,
+        ])
+        func run(_ urls: [String]) async -> Report {
+            await Ripe.check(
+                Ripe.Environment(
+                    scanner: AppScanner(roots: [fixture.root]), sources: [Fetching(urls: urls)],
+                    context: SourceContext(http: http, machine: .test())))
+        }
+        #expect(await run(["https://a.example/1", "https://a.example/2"]).staleSince == old, "the oldest copy")
+        #expect(await run([]).staleSince == nil)
+    }
+
     @Test func slowSourceIsCutOffAtTheDeadline() async throws {
         let fixture = try AppFixture()
         defer { fixture.remove() }

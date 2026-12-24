@@ -196,6 +196,19 @@ struct ReportOutputTests {
         #expect(text.contains("More: https://obsproject.com/notes.html"))
     }
 
+    @Test func saysWhenAnswersComeFromOldData() {
+        let renderer = ReportRenderer(terminal: Terminal(color: false))
+        var report = Self.report
+        #expect(!renderer.renderAll(report).contains("Offline"))
+        report.staleSince = report.generatedAt.addingTimeInterval(-3 * 86400 - 60)
+        #expect(renderer.renderAll(report).contains("Offline: some answers come from data saved 3 days ago"))
+        #expect(renderer.renderOutdated(report).contains("Offline:"))
+        report.staleSince = report.generatedAt.addingTimeInterval(-600)
+        #expect(renderer.staleNote(report)?.contains("saved 1 hour ago") == true)
+        report.staleSince = report.generatedAt.addingTimeInterval(-5 * 3600)
+        #expect(renderer.staleNote(report)?.contains("saved 5 hours ago") == true)
+    }
+
     @Test func pathsUnderHomeAreShortened() {
         let home = "/Users/someone"
         #expect(

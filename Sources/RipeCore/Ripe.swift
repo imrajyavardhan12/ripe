@@ -75,6 +75,9 @@ public enum Ripe {
         including filter: (@Sendable (InstalledApp) -> Bool)? = nil
     ) async -> Report {
         let started = ContinuousClock.now
+        let stale = StaleCopies()
+        var environment = environment
+        environment.context.http = StaleCopies.Recording(upstream: environment.context.http, copies: stale)
         let discovery = environment.scanner.scan()
         var apps = filter.map { discovery.apps.filter($0) } ?? discovery.apps
         let log = environment.context.log
@@ -97,7 +100,9 @@ public enum Ripe {
         }
         let duration = ContinuousClock.now - started
         log.debug("checked in \(duration)")
-        return Report(apps: reports, skipped: discovery.skipped, duration: duration, generatedAt: Date())
+        return Report(
+            apps: reports, skipped: discovery.skipped, duration: duration, generatedAt: Date(),
+            staleSince: await stale.oldest)
     }
 
     /// The release Ripe would take from each Sparkle feed on this Mac, without any installed app.

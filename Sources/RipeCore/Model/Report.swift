@@ -83,12 +83,18 @@ public struct Report: Sendable {
     public var skipped: [SkippedBundle]
     public var duration: Duration
     public var generatedAt: Date
+    /// Set when some source couldn't be reached and an expired cached copy answered instead:
+    /// when the oldest such copy was fetched. Those answers can miss a newer release.
+    public var staleSince: Date?
 
-    public init(apps: [AppReport], skipped: [SkippedBundle], duration: Duration, generatedAt: Date) {
+    public init(
+        apps: [AppReport], skipped: [SkippedBundle], duration: Duration, generatedAt: Date, staleSince: Date? = nil
+    ) {
         self.apps = apps
         self.skipped = skipped
         self.duration = duration
         self.generatedAt = generatedAt
+        self.staleSince = staleSince
     }
 
     public var outdated: [AppReport] { apps.filter { if case .outdated = $0.verdict { true } else { false } } }

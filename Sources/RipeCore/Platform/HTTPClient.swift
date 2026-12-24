@@ -47,14 +47,20 @@ public struct HTTPResponse: Sendable {
     public var headers: [String: String]
     public var body: Data
     public var cache: CacheStatus
+    /// For a cached copy, when it was last fetched or confirmed current; nil straight from the network.
+    public var fetchedAt: Date?
 
-    public init(url: URL, status: Int, headers: [String: String] = [:], body: Data, cache: CacheStatus = .network) {
+    public init(
+        url: URL, status: Int, headers: [String: String] = [:], body: Data, cache: CacheStatus = .network,
+        fetchedAt: Date? = nil
+    ) {
         self.url = url
         self.status = status
         self.headers = Dictionary(
             headers.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
         self.body = body
         self.cache = cache
+        self.fetchedAt = fetchedAt
     }
 
     public func header(_ name: String) -> String? { headers[name.lowercased()] }
