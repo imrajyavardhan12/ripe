@@ -196,6 +196,14 @@ public struct Installer: Sendable {
             )
         }
 
+        // The plan was made from the bundle as it was then. An app that updated itself since
+        // could be downgraded by this download, so the bundle on disk must still be the one
+        // scanned, field for field (the Info.plist fields, not `app.version`, which orchard may
+        // read from elsewhere). Checked before quitting, so an app that updated itself during the
+        // download isn't interrupted, and again after, for one that updated as it quit. An
+        // updater that swaps the bundle only after the app has exited can still race this.
+        try checkUnchanged(app, unchanged: unchanged)
+
         let wasRunning = await environment.apps.isRunning(app)
         if wasRunning {
             progress("quitting \(app.name)")
@@ -205,12 +213,37 @@ public struct Installer: Sendable {
             }
         }
 
-        progress("replacing (old version → Trash)")
-        let trashed = try replacer.replace(app.url, with: newApp)
+        let trashed: URL
+        do {
+            try checkUnchanged(app, unchanged: unchanged)
+            progress("replacing (old version → Trash)")
+            trashed = try replacer.replace(app.url, with: newApp)
+        } catch {
+            // Ripe quit the app; whatever stopped the update, reopen what's there.
+            if wasRunning, FileManager.default.fileExists(atPath: app.url.path) {
+                await environment.apps.launch(app.url)
+            }
+            throw error
+        }
 
         let installed = BundleInfo(url: app.url)?.version ?? newInfo.version
         if wasRunning { await environment.apps.launch(app.url) }
         return .updated(to: installed, previousVersionAt: trashed, relaunched: wasRunning)
+    }
+
+    /// Throws unless the bundle on disk is still the one the plan was made from.
+    private func checkUnchanged(_ app: InstalledApp, unchanged: String) throws {
+        func describe(_ version: AppVersion) -> String {
+            [version.short, version.build.map { "(\($0))" }].compactMap { $0 }.joined(separator: " ")
+        }
+        let now = BundleInfo(url: app.url)
+        guard let now, now.bundleID.lowercased() == app.bundleID.lowercased(), now.version == app.bundleVersion else {
+            let found = now.map { describe($0.version) } ?? "gone"
+            throw InstallError(
+                .verify,
+                "\(app.name) changed since the plan (it was \(describe(app.bundleVersion)), now \(found)). \(unchanged) Run `ripe` again to see where it stands."
+            )
+        }
     }
 
     /// The update must run natively, unless the installed version didn't either (an Intel-only

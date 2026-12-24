@@ -13,6 +13,8 @@ public struct InstalledApp: Sendable, Hashable, Codable, Identifiable {
     public let url: URL
     /// From Info.plist, unless an orchard entry says where the real version lives.
     public internal(set) var version: AppVersion
+    /// From Info.plist, always: what's on disk, for checking the bundle hasn't changed since.
+    public let bundleVersion: AppVersion
     public internal(set) var signals: Signals
     /// What the orchard catalog changed about this app, if anything.
     public internal(set) var catalog: CatalogApplication?
@@ -29,6 +31,7 @@ public struct InstalledApp: Sendable, Hashable, Codable, Identifiable {
         self.bundleID = bundleID
         self.url = url
         self.version = version
+        self.bundleVersion = version
         self.signals = signals
         self.catalog = catalog
     }
