@@ -162,8 +162,10 @@ struct AppQuery: Sendable {
         name.lowercased().hasPrefix(text)
     }
 
-    /// Exact name or bundle ID matches win over prefix matches.
+    /// The bundle ID exactly as typed wins, then an exact name or bundle ID, then prefix matches.
     func best(_ reports: [AppReport]) -> [AppReport] {
+        let typed = reports.filter { $0.app.bundleID.lowercased() == raw }
+        if !typed.isEmpty { return typed }
         let exact = reports.filter { $0.app.name.lowercased() == text || matches(bundleID: $0.app.bundleID) }
         return exact.isEmpty ? reports.filter { matches($0.app) } : exact
     }

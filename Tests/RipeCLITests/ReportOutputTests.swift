@@ -232,6 +232,14 @@ struct ReportOutputTests {
         let reports = Self.report.apps + [xcode, lulu]
         #expect(AppQuery("com.objective-see.lulu.app").best(reports).map(\.app.name) == ["LuLu"], "ends in .app")
         #expect(AppQuery("LuLu.app").best(reports).map(\.app.name) == ["LuLu"])
+        // The ID as typed beats the same ID without `.app`.
+        let luluLite = AppReport(
+            app: InstalledApp(
+                name: "LuLu Lite", bundleID: "com.objective-see.lulu",
+                url: URL(filePath: "/Applications/LuLu Lite.app"),
+                version: AppVersion(short: "1.0", build: nil)),
+            verdict: first.verdict, evidence: [], explanation: "", managedBy: .none)
+        #expect(AppQuery("com.objective-see.lulu.app").best(reports + [luluLite]).map(\.app.name) == ["LuLu"])
         #expect(AppQuery("com.apple.dt.Xcode").best(reports).map(\.app.name) == ["Xcode"])
         #expect(AppQuery("Xcode.app").best(reports).map(\.app.name) == ["Xcode"])
         #expect(AppQuery("xcode.APP").best(reports).map(\.app.name) == ["Xcode"])
