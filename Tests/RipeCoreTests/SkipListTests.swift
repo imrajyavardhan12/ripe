@@ -33,6 +33,9 @@ struct SkipListTests {
         #expect(skips.rule(for: Self.raycast, release: sparkle("2.0", build: "99")) == .version("2.0 (100)"))
         #expect(skips.rule(for: Self.raycast, release: sparkle("2.0", build: "101")) == nil)
         #expect(skips.rule(for: Self.raycast, release: sparkle("2.1", build: "110")) == nil)
+        #expect(
+            skips.rule(for: Self.raycast, release: sparkle("2.1", build: "90")) == nil,
+            "a newer version shows even when the vendor reset its builds")
         // A catalog compares versions: the same version is still the skipped one.
         #expect(skips.rule(for: Self.raycast, release: release("2.0")) == .version("2.0 (100)"))
         // A catalog release is skipped by version alone, as before.

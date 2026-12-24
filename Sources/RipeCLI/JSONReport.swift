@@ -33,7 +33,7 @@ struct JSONReport: Encodable {
         /// `low-confidence` or `requires-newer-macos`.
         var reason: String?
         var latest: Latest?
-        /// For `skipped`: `always`, or the skipped version.
+        /// For `skipped`: `always`, or the skipped version (`2.0 (100)` when skipped by Sparkle build).
         var skipped: String?
         var updateWith: UpdateWith
         var explanation: String

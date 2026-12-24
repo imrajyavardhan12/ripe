@@ -43,10 +43,16 @@ public struct SkipList: Sendable, Hashable, Codable {
         let offered = Version(release.version)
         for skipped in entry.versions {
             if skipped == release.version { return .version(skipped) }
-            if release.comparison == .bundleVersion, let (_, skippedBuild) = Self.split(skipped),
+            if release.comparison == .bundleVersion, let (skippedText, skippedBuild) = Self.split(skipped),
                 let offeredBuild = release.build.flatMap(Version.init), let skippedBuild = Version(skippedBuild)
             {
-                if offeredBuild.order(comparedTo: skippedBuild).map({ $0 != .newer }) == true {
+                // Never hide a newer version, even if its build is lower (a vendor that reset its
+                // build numbers); otherwise a build that isn't newer is the skipped release.
+                let newerVersion =
+                    offered.flatMap { offered in
+                        Version(skippedText).flatMap { offered.order(comparedTo: $0) }
+                    } == .newer
+                if !newerVersion, offeredBuild.order(comparedTo: skippedBuild).map({ $0 != .newer }) == true {
                     return .version(skipped)
                 }
                 continue
