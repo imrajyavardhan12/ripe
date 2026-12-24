@@ -1,5 +1,6 @@
 #!/bin/sh
-# Tests scripts/rerun-unstarted.sh against a stub `gh` answering from fixtures. Needs jq.
+# Tests scripts/rerun-unstarted.sh against a stub `gh` answering from fixtures. Needs jq. Each case
+# gets 20 seconds (perl's alarm; macOS has no `timeout`), so a waiting loop that never ends fails.
 #
 #   sh scripts/rerun-unstarted.test.sh
 set -eu
@@ -17,7 +18,7 @@ cat > "$work/bin/gh" <<'STUB'
 if [ "$1 $2" = "run rerun" ]; then
   echo rerun >> "$FIX/reruns"
   [ -f "$FIX/after.json" ] && cp "$FIX/after.json" "$FIX/jobs.json"
-  jq '.run_attempt += 1' "$FIX/run.json" > "$FIX/run.next" && mv "$FIX/run.next" "$FIX/run.json"
+  jq ".run_attempt += ${BUMP:-1}" "$FIX/run.json" > "$FIX/run.next" && mv "$FIX/run.next" "$FIX/run.json"
   exit 0
 fi
 path=""; filter="."
@@ -45,7 +46,8 @@ concurrency='[{"message": "Canceling since a higher priority waiting request for
 job() { echo "{\"id\": $1, \"name\": \"$2\", \"conclusion\": \"$3\", \"steps\": $(if [ "$4" = 0 ]; then echo '[]'; else echo '[{}]'; fi)}"; }
 
 # case_ <name> <expected output> <expected re-runs, or `fails`> <jobs…>
-# Settings: MODE, ATTEMPT, LATEST (newest run id), AFTER (jobs once re-run), NO_ANNOTATIONS.
+# Settings: MODE, ATTEMPT, LATEST (newest run id), AFTER (jobs once re-run), BUMP (attempts a
+# re-run adds; 0 = GitHub never starts it), NO_ANNOTATIONS, NO_LATEST (that API call fails).
 case_() {
   name="$1" expected="$2" reruns="$3"
   shift 3
@@ -53,18 +55,18 @@ case_() {
   mkdir -p "$fix"
   echo "{\"jobs\": [$(IFS=,; echo "$*")]}" > "$fix/jobs.json"
   echo "{\"run_attempt\": ${ATTEMPT:-1}, \"status\": \"completed\", \"workflow_id\": 42, \"head_branch\": \"main\"}" > "$fix/run.json"
-  echo "{\"workflow_runs\": [{\"id\": ${LATEST:-100}}]}" > "$fix/latest.json"
+  [ -n "${NO_LATEST:-}" ] || echo "{\"workflow_runs\": [{\"id\": ${LATEST:-100}}]}" > "$fix/latest.json"
   [ -n "${NO_ANNOTATIONS:-}" ] || echo "$unstarted" > "$fix/annotations-1.json"
   echo "$concurrency" > "$fix/annotations-2.json"
   echo '[]' > "$fix/annotations-3.json"
   [ -z "${AFTER:-}" ] || echo "{\"jobs\": [$AFTER]}" > "$fix/after.json"
   status=0
   output="$(FIX="$fix" PATH="$work/bin:$PATH" GITHUB_REPOSITORY=o/r DELAY=0 POLL=0 \
-    sh "$here/rerun-unstarted.sh" 100 ${MODE:+"$MODE"} 2>&1)" || status=$?
+    MAX_POLLS=5 perl -e 'alarm shift; exec @ARGV' 20 sh "$here/rerun-unstarted.sh" 100 ${MODE:+"$MODE"} 2>&1)" || status=$?
   count=0
   [ ! -f "$fix/reruns" ] || count="$(wc -l < "$fix/reruns" | tr -d ' ')"
   # `VAR=x case_ …` keeps VAR set afterwards in POSIX shells: clear the settings for the next case.
-  unset MODE ATTEMPT LATEST AFTER NO_ANNOTATIONS
+  unset MODE ATTEMPT LATEST AFTER NO_ANNOTATIONS NO_LATEST BUMP
   if [ "$reruns" = fails ]; then
     [ "$status" -ne 0 ] && return 0
     echo "FAIL $name: expected a non-zero exit, got: $output"
@@ -91,6 +93,10 @@ MODE=--dry-run ATTEMPT=5 case_ attempts-used-up "attempt 5 of 5; giving up" 0 "$
 AFTER="$(job 1 build success 9)" case_ retries-until-a-runner-comes "no job was left without a runner" 1 "$ok_build"
 AFTER="$ok_build" case_ stops-after-max-attempts "attempt 5 of 5; giving up" 4 "$ok_build"
 NO_ANNOTATIONS=1 case_ api-failure-is-not-nothing-to-do "" fails "$ok_build"
+NO_LATEST=1 MODE=--dry-run case_ api-failure-is-not-superseded "" fails "$ok_build"
+# Someone else re-ran too, so the attempt jumps by two: still noticed as finished.
+BUMP=2 AFTER="$(job 1 build success 9)" case_ attempt-jumps-by-two "no job was left without a runner" 1 "$ok_build"
+BUMP=0 case_ rerun-that-never-starts-stops "" fails "$ok_build"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)"
