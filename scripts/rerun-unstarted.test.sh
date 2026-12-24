@@ -40,13 +40,22 @@ jq -r "$filter" "$FIX/$file"
 STUB
 chmod +x "$work/bin/gh"
 
+# The stub `sleep`: on its first call, the run changes to $FIX/during.json, as if someone re-ran
+# it during the wait. Otherwise it returns at once.
+cat > "$work/bin/sleep" <<'STUB'
+#!/bin/sh
+if [ -f "$FIX/during.json" ]; then mv "$FIX/during.json" "$FIX/jobs.json"; fi
+STUB
+chmod +x "$work/bin/sleep"
+
 unstarted='[{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"}, {"message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]'
 concurrency='[{"message": "Canceling since a higher priority waiting request for ci-refs/heads/main exists"}]'
 
 job() { echo "{\"id\": $1, \"name\": \"$2\", \"conclusion\": \"$3\", \"steps\": $(if [ "$4" = 0 ]; then echo '[]'; else echo '[{}]'; fi)}"; }
 
 # case_ <name> <expected output> <expected re-runs, or `fails`> <jobs…>
-# Settings: MODE, ATTEMPT, LATEST (newest run id), AFTER (jobs once re-run), BUMP (attempts a
+# Settings: MODE, ATTEMPT, LATEST (newest run id), AFTER (jobs once re-run), DURING (jobs once the
+# first wait ends), BUMP (attempts a
 # re-run adds; 0 = GitHub never starts it), NO_ANNOTATIONS, NO_LATEST (that API call fails).
 case_() {
   name="$1" expected="$2" reruns="$3"
@@ -60,13 +69,14 @@ case_() {
   echo "$concurrency" > "$fix/annotations-2.json"
   echo '[]' > "$fix/annotations-3.json"
   [ -z "${AFTER:-}" ] || echo "{\"jobs\": [$AFTER]}" > "$fix/after.json"
+  [ -z "${DURING:-}" ] || echo "{\"jobs\": [$DURING]}" > "$fix/during.json"
   status=0
   output="$(FIX="$fix" PATH="$work/bin:$PATH" GITHUB_REPOSITORY=o/r DELAY=0 POLL=0 \
     MAX_POLLS=5 perl -e 'alarm shift; exec @ARGV' 20 sh "$here/rerun-unstarted.sh" 100 ${MODE:+"$MODE"} 2>&1)" || status=$?
   count=0
   [ ! -f "$fix/reruns" ] || count="$(wc -l < "$fix/reruns" | tr -d ' ')"
   # `VAR=x case_ …` keeps VAR set afterwards in POSIX shells: clear the settings for the next case.
-  unset MODE ATTEMPT LATEST AFTER NO_ANNOTATIONS NO_LATEST BUMP
+  unset MODE ATTEMPT LATEST AFTER DURING NO_ANNOTATIONS NO_LATEST BUMP
   if [ "$reruns" = fails ]; then
     [ "$status" -ne 0 ] && return 0
     echo "FAIL $name: expected a non-zero exit, got: $output"
@@ -97,6 +107,8 @@ NO_LATEST=1 MODE=--dry-run case_ api-failure-is-not-superseded "" fails "$ok_bui
 # Someone else re-ran too, so the attempt jumps by two: still noticed as finished.
 BUMP=2 AFTER="$(job 1 build success 9)" case_ attempt-jumps-by-two "no job was left without a runner" 1 "$ok_build"
 BUMP=0 case_ rerun-that-never-starts-stops "" fails "$ok_build"
+# Someone re-ran it during the wait and it failed for real: decided after the wait, so left alone.
+DURING="$(job 1 build failure 7)" case_ failure-during-the-wait-is-left-alone 'job "build" ended failure' 0 "$ok_build"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)"
