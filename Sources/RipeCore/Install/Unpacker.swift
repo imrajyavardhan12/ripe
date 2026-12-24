@@ -7,6 +7,8 @@ struct Unpacker: Sendable {
     }
 
     var runner: any ProcessRunner
+    /// Between attempts to mount a disk image the system is briefly too busy to open.
+    var busyRetryDelay: Duration = .seconds(1)
 
     /// Detected from the bytes, never from the file name: URLs like `…/stable` have none.
     static func kind(of file: URL) throws -> Kind {
@@ -57,14 +59,23 @@ struct Unpacker: Sendable {
         let mountPoint = workspace.appending(path: "mount", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
         // stdin is /dev/null: an image that demands a license agreement fails instead of hanging.
-        try await run(
-            "/usr/bin/hdiutil",
-            [
-                "attach", "-nobrowse", "-readonly", "-noautoopen", "-noverify", "-mountpoint", mountPoint.path,
-                image.path,
-            ],
-            stage: "open the disk image (it may require accepting a license; install it manually)"
-        )
+        let attach = [
+            "attach", "-nobrowse", "-readonly", "-noautoopen", "-noverify", "-mountpoint", mountPoint.path, image.path,
+        ]
+        // The disk image service sometimes refuses for a moment ("Resource temporarily unavailable",
+        // seen on CI runners); that is worth a few more tries. Any other failure is final.
+        for attempt in 1... {
+            let result = try await runner.run(URL(filePath: "/usr/bin/hdiutil"), attach)
+            if result.succeeded { break }
+            let detail = result.errorOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard attempt < 4, detail.contains("Resource temporarily unavailable") else {
+                throw InstallError(
+                    .unpack,
+                    "couldn't open the disk image (it may require accepting a license; install it manually)"
+                        + (detail.isEmpty ? "" : ": \(detail)"))
+            }
+            try await Task.sleep(for: busyRetryDelay * attempt)
+        }
         var copyError: (any Error)?
         do {
             for app in try FileManager.default.contentsOfDirectory(at: mountPoint, includingPropertiesForKeys: nil)
