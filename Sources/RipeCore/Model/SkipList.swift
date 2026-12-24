@@ -34,12 +34,23 @@ public struct SkipList: Sendable, Hashable, Codable {
     /// A skipped version hides that release and anything not newer than it (a lagging catalog
     /// can briefly offer an older one), but never a newer release: skipping must not hide a
     /// later fix.
+    ///
+    /// A skip recorded from a release compared by build (Sparkle) reads `2.0 (100)`: a later
+    /// build of the same version, which Sparkle would offer, shows up again.
     public func rule(for app: InstalledApp, release: Release) -> SkipRule? {
         guard let entry = entry(for: app.bundleID) else { return nil }
         if entry.always { return .always }
         let offered = Version(release.version)
         for skipped in entry.versions {
             if skipped == release.version { return .version(skipped) }
+            if release.comparison == .bundleVersion, let (_, skippedBuild) = Self.split(skipped),
+                let offeredBuild = release.build.flatMap(Version.init), let skippedBuild = Version(skippedBuild)
+            {
+                if offeredBuild.order(comparedTo: skippedBuild).map({ $0 != .newer }) == true {
+                    return .version(skipped)
+                }
+                continue
+            }
             if let offered, let skippedVersion = Version(skipped),
                 offered.order(comparedTo: skippedVersion).map({ $0 != .newer }) == true
             {
@@ -47,6 +58,21 @@ public struct SkipList: Sendable, Hashable, Codable {
             }
         }
         return nil
+    }
+
+    /// Skips this release: by build when it's compared by build (Sparkle), else by version.
+    public mutating func skip(_ app: InstalledApp, release: Release) {
+        if release.comparison == .bundleVersion, let build = release.build, !build.isEmpty, build != release.version {
+            skip(app, version: "\(release.version) (\(build))")
+        } else {
+            skip(app, version: release.version)
+        }
+    }
+
+    /// `2.0 (100)` → (`2.0`, `100`); nil for a plain version.
+    static func split(_ skipped: String) -> (version: String, build: String)? {
+        guard skipped.hasSuffix(")"), let open = skipped.range(of: " (", options: .backwards) else { return nil }
+        return (String(skipped[..<open.lowerBound]), String(skipped[open.upperBound...].dropLast()))
     }
 
     public mutating func skip(_ app: InstalledApp, version: String) {

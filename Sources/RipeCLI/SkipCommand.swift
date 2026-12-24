@@ -65,7 +65,7 @@ struct SkipCommand: AsyncParsableCommand {
             throw RipeError(
                 "\(target.app.name) has no update to skip right now. Use --always to ignore it permanently.")
         }
-        skips.skip(target.app, version: release.version)
+        skips.skip(target.app, release: release)
         try store.save(skips)
         print("Skipping \(target.app.name) \(release.version). It shows up again when a newer version ships.")
     }
