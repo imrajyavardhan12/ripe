@@ -4,6 +4,9 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 
 ## [Unreleased]
 
+**Disk images**
+- When macOS's disk image service is briefly busy ("Resource temporarily unavailable"), `ripe pick` now tries to open the download's disk image up to four times instead of failing the update. Any other failure, like a license prompt, still stops at once. Found on CI runners.
+
 **`ripe pick`**
 - `ripe pick --dry-run` no longer recovers interrupted updates (it moved apps back from the Trash or finished a swap, though a dry run should change nothing). It now only lists them; the next real `ripe pick` recovers them, as before.
 - If an update can't move the new version into place and can't put the old one back either, the verified new copy is now kept next to the app instead of deleted, so the next `ripe pick` can finish with it even if the Trash was emptied. Recovery that can't put an app back keeps its record for the next try; if something other than the app now sits where the app goes, it changes nothing and says where both copies are.

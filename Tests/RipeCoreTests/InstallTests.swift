@@ -46,6 +46,9 @@ struct IntegrityTests {
     }
 }
 
+/// One at a time: parallel `hdiutil create` and `attach` runs make the disk image service refuse
+/// ("Resource temporarily unavailable"), on CI runners and on Macs alike.
+@Suite(.serialized)
 struct UnpackerTests {
     @Test func detectsArchivesByContent() async throws {
         let sandbox = try Sandbox()
@@ -62,6 +65,59 @@ struct UnpackerTests {
         let junk = sandbox.url("junk")
         try Data("<html>nope</html>".utf8).write(to: junk)
         #expect(try Unpacker.kind(of: junk) == .unknown)
+    }
+
+    /// Fails the first `busy` mounts the way a busy disk image service does, then runs for real.
+    actor BusyDiskImages: ProcessRunner {
+        var busy: Int
+        let message: String
+        private(set) var attaches = 0
+        init(busy: Int, message: String = "hdiutil: attach failed - Resource temporarily unavailable") {
+            self.busy = busy
+            self.message = message
+        }
+        func run(_ executable: URL, _ arguments: [String], interactive: Bool) async throws -> ProcessResult {
+            if arguments.first == "attach" {
+                attaches += 1
+                if busy > 0 {
+                    busy -= 1
+                    return ProcessResult(status: 1, output: "", errorOutput: message)
+                }
+            }
+            return try await LiveProcessRunner().run(executable, arguments, interactive: interactive)
+        }
+    }
+
+    @Test func aBusyDiskImageServiceIsRetried() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        _ = try sandbox.app("src/Tool.app", bundleID: "dev.example.tool", version: "2.0")
+        let image = try await sandbox.diskImage(sandbox.url("src"), to: "tool.dmg")
+
+        let busy = BusyDiskImages(busy: 2)
+        let app = try await Unpacker(runner: busy, busyRetryDelay: .milliseconds(10))
+            .extractApp(from: image, bundleID: "dev.example.tool", workspace: sandbox.url("work"))
+        #expect(app.lastPathComponent == "Tool.app")
+        // Both simulated refusals were retried past; the real hdiutil may itself need another try.
+        #expect(await busy.busy == 0)
+        #expect(await busy.attaches >= 3)
+
+        // Busy every time: it gives up after four tries with hdiutil's own words.
+        let always = BusyDiskImages(busy: 99)
+        let error = try await #require(throws: InstallError.self) {
+            try await Unpacker(runner: always, busyRetryDelay: .milliseconds(10))
+                .extractApp(from: image, bundleID: "dev.example.tool", workspace: sandbox.url("work2"))
+        }
+        #expect(error.message.contains("Resource temporarily unavailable"))
+        #expect(await always.attaches == 4)
+
+        // Any other failure (a license prompt) is final at once.
+        let license = BusyDiskImages(busy: 99, message: "hdiutil: attach failed - license agreement declined")
+        await #expect(throws: InstallError.self) {
+            try await Unpacker(runner: license, busyRetryDelay: .milliseconds(10))
+                .extractApp(from: image, bundleID: "dev.example.tool", workspace: sandbox.url("work3"))
+        }
+        #expect(await license.attaches == 1)
     }
 
     /// GrandPerspective 3.8.1's DMG starts with bzip2 bytes; it was once mistaken for a tarball.
