@@ -88,7 +88,7 @@ struct Replacer: Sendable {
                 .replace,
                 restored
                     ? "couldn't move the new version into place (\(error.localizedDescription)); the old version was restored."
-                    : "couldn't move the new version into place, and restoring failed. The old version is in the Trash at \(trashed.path), and the verified new version is kept at \(staged.path); the next `ripe pick` puts one of them back."
+                    : "couldn't move the new version into place, and restoring failed. The old version is in the Trash at \(trashed.path), and the verified new version is kept at \(staged.path). The next `ripe pick` puts one of them back, or removes the kept copy once \(installed.lastPathComponent) is in place again."
             )
         }
         try? fileManager.removeItem(at: journal)
@@ -110,27 +110,51 @@ struct Replacer: Sendable {
             }
             let app = URL(filePath: entry.appPath)
             let staged = URL(filePath: entry.stagedPath)
-            if !fileManager.fileExists(atPath: app.path), let trashedPath = entry.trashedPath,
-                fileManager.fileExists(atPath: trashedPath)
-            {
-                // Interrupted between trashing and renaming: put the old, known-good version back.
-                if (try? fileManager.moveItem(at: URL(filePath: trashedPath), to: app)) != nil {
-                    actions.append("restored \(app.lastPathComponent) from the Trash after an interrupted update")
-                } else {
-                    actions.append("an interrupted update left \(app.lastPathComponent) in the Trash at \(trashedPath)")
+            let trashed = entry.trashedPath.map { URL(filePath: $0) }
+            let name = app.lastPathComponent
+            let hasStaged = fileManager.fileExists(atPath: staged.path)
+            let hasTrashed = trashed.map { fileManager.fileExists(atPath: $0.path) } ?? false
+            var copies: [String] = []
+            if hasTrashed, let trashed { copies.append("the old version is in the Trash at \(trashed.path)") }
+            if hasStaged { copies.append("the verified new version is at \(staged.path)") }
+
+            if fileManager.fileExists(atPath: app.path) {
+                // Something is where the app goes. Unless it's the app (same bundle ID as the copies
+                // this journal kept), throw nothing away: it may be all that's left.
+                let expected = BundleInfo(url: staged)?.bundleID ?? trashed.flatMap { BundleInfo(url: $0)?.bundleID }
+                if let expected, BundleInfo(url: app)?.bundleID != expected {
+                    actions.append(
+                        "something at \(app.path) isn't the app, so nothing was changed: \(copies.joined(separator: ", and "))"
+                    )
                     continue
                 }
-            }
-            if !fileManager.fileExists(atPath: app.path), fileManager.fileExists(atPath: staged.path) {
-                // Interrupted right after trashing, before the journal recorded where: the staged
-                // copy already passed every check, so finish the update with it.
-                if (try? fileManager.moveItem(at: staged, to: app)) != nil {
-                    actions.append("finished an interrupted update of \(app.lastPathComponent)")
+                if hasStaged {
+                    try? fileManager.removeItem(at: staged)
+                    if hasTrashed, let trashed {
+                        actions.append(
+                            "\(name) is in place again; removed the unused new copy (the old version is in the Trash at \(trashed.path))"
+                        )
+                    }
                 }
+                try? fileManager.removeItem(at: journal)
+                continue
             }
-            // Only discard recovery state once there's an app back in place.
-            guard fileManager.fileExists(atPath: app.path) else {
-                actions.append("couldn't recover \(app.lastPathComponent); the next `ripe pick` will retry")
+
+            if hasTrashed, let trashed, (try? fileManager.moveItem(at: trashed, to: app)) != nil {
+                // Interrupted between trashing and renaming: put the old, known-good version back.
+                actions.append("restored \(name) from the Trash after an interrupted update")
+            } else if hasStaged, (try? fileManager.moveItem(at: staged, to: app)) != nil {
+                // The old version is gone: the staged copy already passed every check, so finish with it.
+                actions.append("finished an interrupted update of \(name)")
+            } else if copies.isEmpty {
+                actions.append("\(name) is gone and nothing is left to restore it from; reinstall it")
+                try? fileManager.removeItem(at: journal)
+                continue
+            } else {
+                // Only discard recovery state once there's an app back in place.
+                actions.append(
+                    "couldn't put \(name) back (\(copies.joined(separator: ", and "))); the next `ripe pick` will retry"
+                )
                 continue
             }
             if fileManager.fileExists(atPath: staged.path) {

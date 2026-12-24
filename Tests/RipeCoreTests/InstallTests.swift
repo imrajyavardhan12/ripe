@@ -116,6 +116,17 @@ struct UnpackerTests {
     }
 }
 
+/// Trashes, then occupies the path so neither the new version nor the restore can move in.
+private struct SquattingTrash: Trash {
+    var folder: URL
+    func trash(_ url: URL) throws -> URL {
+        let moved = try FolderTrash(folder: folder).trash(url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try Data().write(to: url.appending(path: "squatter"))
+        return moved
+    }
+}
+
 struct ReplacerTests {
     @Test func swapsBundlesAndKeepsTheOldOneInTheTrash() throws {
         let sandbox = try Sandbox()
@@ -149,16 +160,6 @@ struct ReplacerTests {
     }
 
     @Test func reportsWhereTheOldVersionIsWhenRestoreFails() throws {
-        /// Trashes, then occupies the path so neither the new version nor the restore can move in.
-        struct SquattingTrash: Trash {
-            var folder: URL
-            func trash(_ url: URL) throws -> URL {
-                let moved = try FolderTrash(folder: folder).trash(url)
-                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-                try Data().write(to: url.appending(path: "squatter"))
-                return moved
-            }
-        }
         let sandbox = try Sandbox()
         defer { sandbox.remove() }
         let installed = try sandbox.app("Applications/Tool.app", version: "1.0")
@@ -173,16 +174,6 @@ struct ReplacerTests {
     }
 
     @Test func failedRollbackKeepsTheVerifiedCopy() throws {
-        /// Trashes, then occupies the path so neither the new version nor the restore can move in.
-        struct SquattingTrash: Trash {
-            var folder: URL
-            func trash(_ url: URL) throws -> URL {
-                let moved = try FolderTrash(folder: folder).trash(url)
-                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-                try Data().write(to: url.appending(path: "squatter"))
-                return moved
-            }
-        }
         let files = FileManager.default
         let sandbox = try Sandbox()
         defer { sandbox.remove() }
@@ -206,6 +197,52 @@ struct ReplacerTests {
         #expect(actions.contains { $0.contains("finished an interrupted update of Tool.app") })
         #expect(BundleInfo(url: installed)?.version.short == "2.0")
         #expect(try files.contentsOfDirectory(atPath: sandbox.url("journal").path) == [])
+    }
+
+    @Test func somethingElseInTheAppsPlaceKeepsBothCopies() throws {
+        let files = FileManager.default
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        let installed = try sandbox.app("Applications/Tool.app", version: "1.0")
+        let new = try sandbox.app("work/Tool.app", version: "2.0")
+        let replacer = Replacer(
+            trash: SquattingTrash(folder: sandbox.url("Trash")), journalDirectory: sandbox.url("journal"))
+        _ = try? replacer.replace(installed, with: new)
+        let staged = try #require(
+            try files.contentsOfDirectory(atPath: sandbox.url("Applications").path).first {
+                $0.hasPrefix(".Tool.ripe-")
+            })
+
+        // The squatter isn't the app: nothing is thrown away, and the user is told where both are.
+        let actions = replacer.recoverInterrupted()
+        #expect(actions.contains { $0.contains("isn't the app") && $0.contains(staged) && $0.contains("Trash") })
+        #expect(BundleInfo(url: sandbox.url("Applications/\(staged)"))?.version.short == "2.0")
+        #expect(try files.contentsOfDirectory(atPath: sandbox.url("journal").path).count == 1)
+
+        // The app itself turns up (its own updater won the race): the kept copy is no longer needed.
+        try files.removeItem(at: installed)
+        _ = try sandbox.app("Applications/Tool.app", version: "2.1")
+        let later = replacer.recoverInterrupted()
+        #expect(later.contains { $0.contains("Tool.app is in place") })
+        #expect(!files.fileExists(atPath: sandbox.url("Applications/\(staged)").path))
+        #expect(try files.contentsOfDirectory(atPath: sandbox.url("journal").path) == [])
+    }
+
+    @Test func aJournalWithNothingLeftToRestoreIsDropped() throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        let journal = sandbox.url("journal")
+        try FileManager.default.createDirectory(at: journal, withIntermediateDirectories: true)
+        let entry = Replacer.JournalEntry(
+            appPath: sandbox.url("gone/Tool.app").path, stagedPath: sandbox.url("gone/.Tool.ripe-1.app").path,
+            trashedPath: sandbox.url("gone/Trash/Tool.app").path)
+        try JSONEncoder().encode(entry).write(to: journal.appending(path: "tool.json"))
+        let replacer = Replacer(trash: FolderTrash(folder: sandbox.url("Trash")), journalDirectory: journal)
+
+        let actions = replacer.recoverInterrupted()
+        #expect(actions.contains { $0.contains("Tool.app") && $0.contains("nothing is left") })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: journal.path) == [])
+        #expect(replacer.recoverInterrupted() == [])
     }
 
     @Test func failedRecoveryKeepsTheStagedCopyAndJournalForRetry() throws {

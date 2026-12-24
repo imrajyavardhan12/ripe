@@ -36,7 +36,9 @@ struct PickOutputTests {
 
         let notes = command.handleInterruptedUpdates(Installer(environment: environment))
 
-        #expect(notes.contains { $0.contains("Tool") && $0.contains("dry run") })
+        let note = try #require(notes.first)
+        #expect(note.hasPrefix("Interrupted:") && note.contains("Tool") && note.contains("dry run"))
+        #expect(note.contains("next `ripe pick`"))
         #expect(!files.fileExists(atPath: app.path))
         #expect(files.fileExists(atPath: staged.path))
         #expect(try Data(contentsOf: record) == data)

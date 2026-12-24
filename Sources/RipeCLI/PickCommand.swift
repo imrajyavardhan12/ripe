@@ -39,7 +39,7 @@ struct PickCommand: AsyncParsableCommand {
         let renderer = PickRenderer(terminal: terminal)
         let installer = Installer(environment: .live())
         for note in handleInterruptedUpdates(installer) {
-            print(terminal.style("Recovery: \(note)", .yellow))
+            print(terminal.style(note, .yellow))
         }
 
         // The words together too, in case they're one name with spaces (`ripe pick LM Studio`).
@@ -81,10 +81,12 @@ struct PickCommand: AsyncParsableCommand {
         }
     }
 
+    /// Recovers interrupted updates, or in a dry run only lists them. One line per note, labelled.
     func handleInterruptedUpdates(_ installer: Installer) -> [String] {
-        guard dryRun else { return installer.recoverInterrupted() }
+        guard dryRun else { return installer.recoverInterrupted().map { "Recovery: \($0)" } }
         let check = Doctor.interruptedUpdates(in: installer.environment.journalDirectory)
-        return check.status == .warning ? ["\(check.detail) (dry run; no recovery attempted)"] : []
+        guard check.status == .warning else { return [] }
+        return ["Interrupted: \(check.detail) (dry run, nothing changed). \(check.hint ?? "")"]
     }
 
     private func select(from report: Report, queries: [AppQuery]) throws -> [AppReport] {
