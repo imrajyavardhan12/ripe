@@ -224,7 +224,14 @@ struct ReportOutputTests {
                 name: "Xcode", bundleID: "com.apple.dt.Xcode", url: URL(filePath: "/Applications/Xcode.app"),
                 version: AppVersion(short: "27.0", build: nil)),
             verdict: first.verdict, evidence: [], explanation: "", managedBy: .appStore)
-        let reports = Self.report.apps + [xcode]
+        let lulu = AppReport(
+            app: InstalledApp(
+                name: "LuLu", bundleID: "com.objective-see.lulu.app", url: URL(filePath: "/Applications/LuLu.app"),
+                version: AppVersion(short: "3.1.5", build: nil)),
+            verdict: first.verdict, evidence: [], explanation: "", managedBy: .none)
+        let reports = Self.report.apps + [xcode, lulu]
+        #expect(AppQuery("com.objective-see.lulu.app").best(reports).map(\.app.name) == ["LuLu"], "ends in .app")
+        #expect(AppQuery("LuLu.app").best(reports).map(\.app.name) == ["LuLu"])
         #expect(AppQuery("com.apple.dt.Xcode").best(reports).map(\.app.name) == ["Xcode"])
         #expect(AppQuery("Xcode.app").best(reports).map(\.app.name) == ["Xcode"])
         #expect(AppQuery("xcode.APP").best(reports).map(\.app.name) == ["Xcode"])

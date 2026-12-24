@@ -17,7 +17,7 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 **`ripe skip`**
 - Skipping an update from an app's own Sparkle feed now skips that build (`2.0 (100)` in `skips.json`), so a later build of the same version, which the app's updater would offer, shows up again. Skips recorded before stay as they were. Found in review.
 **Fixes**
-- `ripe why`, `pick`, `skip` and `unskip` find an app by a bundle ID that contains `.app`, like Xcode's `com.apple.dt.Xcode`. Only a trailing `.app` is now treated as the bundle's extension. Found in review.
+- `ripe why`, `pick`, `skip` and `unskip` find an app by a bundle ID that contains or ends in `.app`, like Xcode's `com.apple.dt.Xcode` or LuLu's `com.objective-see.lulu.app`. Found in review.
 
 ## [0.5.0] - 2026-12-24
 
