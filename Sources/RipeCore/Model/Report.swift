@@ -83,7 +83,7 @@ public struct Report: Sendable {
     public var skipped: [SkippedBundle]
     public var duration: Duration
     public var generatedAt: Date
-    /// Set when some server couldn't be reached and an expired cached copy answered instead:
+    /// Set when no server could be reached and expired cached copies answered instead:
     /// when the oldest such copy was fetched. Those answers can miss a newer release.
     public var staleSince: Date?
 

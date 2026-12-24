@@ -102,7 +102,7 @@ public enum Ripe {
         log.debug("checked in \(duration)")
         return Report(
             apps: reports, skipped: discovery.skipped, duration: duration, generatedAt: Date(),
-            staleSince: await stale.oldest)
+            staleSince: await stale.offlineSince)
     }
 
     /// The release Ripe would take from each Sparkle feed on this Mac, without any installed app.

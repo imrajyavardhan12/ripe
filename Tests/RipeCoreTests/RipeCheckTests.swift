@@ -51,6 +51,9 @@ struct RipeCheckTests {
         struct OfflineHTTP: HTTPClient {
             let fetchedAt: [String: Date]
             func get(_ request: HTTPRequest) async throws -> HTTPResponse {
+                if request.url.host() == "up.example" {
+                    return HTTPResponse(url: request.url, status: 200, body: Data())
+                }
                 guard let date = fetchedAt[request.url.absoluteString] else { throw HTTPError.offline }
                 let error: HTTPError = request.url.host() == "gone.example" ? .status(404) : .offline
                 return HTTPResponse(
@@ -87,7 +90,9 @@ struct RipeCheckTests {
         #expect(await run([]).staleSince == nil)
         // A feed that now answers 404 still serves its old copy, but that isn't being offline.
         #expect(await run(["https://gone.example/feed"]).staleSince == nil)
-        #expect(await run(["https://gone.example/feed", "https://a.example/2"]).staleSince == old)
+        // Any server answering means the Mac is online; an unreachable one has another cause.
+        #expect(await run(["https://gone.example/feed", "https://a.example/2"]).staleSince == nil)
+        #expect(await run(["https://up.example/feed", "https://a.example/2"]).staleSince == nil)
     }
 
     @Test func slowSourceIsCutOffAtTheDeadline() async throws {
