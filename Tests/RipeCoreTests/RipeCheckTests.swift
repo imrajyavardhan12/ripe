@@ -86,13 +86,16 @@ struct RipeCheckTests {
                     scanner: AppScanner(roots: [fixture.root]), sources: [Fetching(urls: urls)],
                     context: SourceContext(http: http, machine: .test())))
         }
-        #expect(await run(["https://a.example/1", "https://a.example/2"]).staleSince == old, "the oldest copy")
-        #expect(await run([]).staleSince == nil)
-        // A feed that now answers 404 still serves its old copy, but that isn't being offline.
-        #expect(await run(["https://gone.example/feed"]).staleSince == nil)
-        // Any server answering means the Mac is online; an unreachable one has another cause.
-        #expect(await run(["https://gone.example/feed", "https://a.example/2"]).staleSince == nil)
-        #expect(await run(["https://up.example/feed", "https://a.example/2"]).staleSince == nil)
+        let offline = await run(["https://a.example/1", "https://a.example/2"]).staleData
+        #expect(offline == StaleData(since: old, hosts: ["a.example"], offline: true), "the oldest copy")
+        #expect(await run([]).staleData == nil)
+        // A feed that now answers 404 still serves its old copy, but its server answered.
+        #expect(await run(["https://gone.example/feed"]).staleData == nil)
+        // Online, an unreachable host is still reported, by name: a blocked feed mustn't freeze silently.
+        #expect(
+            await run(["https://up.example/feed", "https://a.example/2"]).staleData
+                == StaleData(since: old, hosts: ["a.example"], offline: false))
+        #expect(await run(["https://gone.example/feed", "https://a.example/2"]).staleData?.offline == false)
     }
 
     @Test func slowSourceIsCutOffAtTheDeadline() async throws {

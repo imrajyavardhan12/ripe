@@ -1,18 +1,36 @@
 import Foundation
 
-/// The expired cached copies served during one run because no server could be reached, so the
-/// report can say its answers may be old. If any server answered (even with an error, like a feed
-/// that now returns 404), the Mac is online: a copy that couldn't be refreshed then has a cause
-/// running again won't fix, and a note telling people to retry when online would never go away.
+/// Old answers in a run: cached copies served because their server couldn't be reached.
+public struct StaleData: Sendable, Hashable {
+    /// When the oldest such copy was saved.
+    public var since: Date
+    /// The servers that couldn't be reached, sorted.
+    public var hosts: [String]
+    /// No server answered at all: the Mac is offline, and running again online will fix it.
+    public var offline: Bool
+
+    public init(since: Date, hosts: [String], offline: Bool) {
+        self.since = since
+        self.hosts = hosts
+        self.offline = offline
+    }
+}
+
+/// Collects `StaleData` during one run. Every copy served because its server couldn't be reached
+/// counts, even when other servers answered: a blocked or dead feed host must not freeze an app's
+/// answer silently. A server that answered with an error (a feed that now returns 404) isn't
+/// "unreachable"; its old copy is still served, as before, without a note.
 actor StaleCopies {
-    private var oldest: Date?
+    private var oldestByHost: [String: Date] = [:]
     private var reachedAServer = false
 
-    /// When the oldest copy was saved, if this run was offline.
-    var offlineSince: Date? { reachedAServer ? nil : oldest }
+    var summary: StaleData? {
+        guard let since = oldestByHost.values.min() else { return nil }
+        return StaleData(since: since, hosts: oldestByHost.keys.sorted(), offline: !reachedAServer)
+    }
 
-    func record(_ fetchedAt: Date) {
-        oldest = min(oldest ?? fetchedAt, fetchedAt)
+    func record(_ fetchedAt: Date, host: String) {
+        oldestByHost[host] = min(oldestByHost[host] ?? fetchedAt, fetchedAt)
     }
 
     func reached() {
@@ -35,10 +53,13 @@ actor StaleCopies {
             switch response.cache {
             case .network, .revalidated: await copies.reached()
             case .stale:
-                if let error = response.refreshError, !error.isUnreachable {
-                    await copies.reached()
-                } else if let fetchedAt = response.fetchedAt {
-                    await copies.record(fetchedAt)
+                switch response.refreshError {
+                case .status?: await copies.reached()
+                case let error? where error.isUnreachable:
+                    if let fetchedAt = response.fetchedAt {
+                        await copies.record(fetchedAt, host: request.url.host() ?? request.url.absoluteString)
+                    }
+                default: break  // a refused redirect or oversized body: neither reached nor offline
                 }
             case .fresh: break
             }
