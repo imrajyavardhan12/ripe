@@ -563,7 +563,7 @@ struct InstallerTests {
 
     /// The plan was made from the version installed then. If the app updated itself since, the
     /// download may now be older: stop, leave the app as it is, and reopen it if Ripe quit it.
-    @Test(arguments: ["updated while downloading", "updated on quit", "removed on quit"])
+    @Test(arguments: ["updated while downloading", "updated while not running", "updated on quit", "removed on quit"])
     func refusesWhenTheAppChangedSinceThePlan(_ scenario: String) async throws {
         let setup = try await Setup()
         defer { setup.sandbox.remove() }
@@ -580,6 +580,9 @@ struct InstallerTests {
         case "updated while downloading":
             selfUpdate()
             apps = FakeApps(running: true)
+        case "updated while not running":
+            selfUpdate()
+            apps = FakeApps(running: false)
         case "updated on quit": apps = FakeApps(running: true, onQuit: selfUpdate)
         default: apps = FakeApps(running: true, onQuit: { try? FileManager.default.removeItem(at: url) })
         }
@@ -597,6 +600,10 @@ struct InstallerTests {
         case "updated on quit":
             #expect(setup.installedVersion == "3.0")
             #expect(await apps.launched == [url], "Ripe quit it, so Ripe reopens it")
+        case "updated while not running":
+            #expect(setup.installedVersion == "3.0")
+            #expect(await !apps.running, "a closed app stays closed")
+            #expect(await apps.launched == [])
         default:
             #expect(setup.installedVersion == "3.0")
             #expect(await apps.running, "noticed before quitting: the app is left running")
