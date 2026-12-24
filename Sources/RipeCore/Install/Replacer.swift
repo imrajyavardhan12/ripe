@@ -119,10 +119,12 @@ struct Replacer: Sendable {
             if hasStaged { copies.append("the verified new version is at \(staged.path)") }
 
             if fileManager.fileExists(atPath: app.path) {
-                // Something is where the app goes. Unless it's the app (same bundle ID as the copies
-                // this journal kept), throw nothing away: it may be all that's left.
+                // Something is where the app goes. Unless it's confirmed to be the app (the bundle ID
+                // of a copy this journal kept; macOS ignores case in bundle IDs), throw nothing away:
+                // the kept copies may be all that's left.
                 let expected = BundleInfo(url: staged)?.bundleID ?? trashed.flatMap { BundleInfo(url: $0)?.bundleID }
-                if let expected, BundleInfo(url: app)?.bundleID != expected {
+                let isTheApp = expected.map { BundleInfo(url: app)?.bundleID.lowercased() == $0.lowercased() } ?? false
+                if !copies.isEmpty, !isTheApp {
                     actions.append(
                         "something at \(app.path) isn't the app, so nothing was changed: \(copies.joined(separator: ", and "))"
                     )

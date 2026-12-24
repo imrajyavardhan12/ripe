@@ -228,6 +228,43 @@ struct ReplacerTests {
         #expect(try files.contentsOfDirectory(atPath: sandbox.url("journal").path) == [])
     }
 
+    @Test func aBundleIDThatDiffersOnlyInCaseIsTheApp() throws {
+        // Bundle IDs are case-insensitive on macOS, and the unpacker accepts a case-only change.
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        let journal = sandbox.url("journal")
+        try FileManager.default.createDirectory(at: journal, withIntermediateDirectories: true)
+        let app = try sandbox.app("Applications/Tool.app", bundleID: "dev.example.Tool", version: "1.0")
+        let staged = try sandbox.app("Applications/.Tool.ripe-1.app", bundleID: "dev.example.tool", version: "2.0")
+        let entry = Replacer.JournalEntry(appPath: app.path, stagedPath: staged.path)
+        try JSONEncoder().encode(entry).write(to: journal.appending(path: "tool.json"))
+        let replacer = Replacer(trash: FolderTrash(folder: sandbox.url("Trash")), journalDirectory: journal)
+
+        let actions = replacer.recoverInterrupted()
+        #expect(!actions.contains { $0.contains("isn't the app") })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: journal.path) == [])
+    }
+
+    @Test func anUnreadableKeptCopyIsNeverThrownAway() throws {
+        // Nothing to tell the app from something else by: keep the staged copy.
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        let journal = sandbox.url("journal")
+        try FileManager.default.createDirectory(at: journal, withIntermediateDirectories: true)
+        let staged = sandbox.url("Applications/.Tool.ripe-1.app")
+        try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: true)
+        let occupant = sandbox.url("Applications/Tool.app")
+        try FileManager.default.createDirectory(at: occupant, withIntermediateDirectories: true)
+        let entry = Replacer.JournalEntry(appPath: occupant.path, stagedPath: staged.path)
+        try JSONEncoder().encode(entry).write(to: journal.appending(path: "tool.json"))
+        let replacer = Replacer(trash: FolderTrash(folder: sandbox.url("Trash")), journalDirectory: journal)
+
+        let actions = replacer.recoverInterrupted()
+        #expect(actions.contains { $0.contains("isn't the app") })
+        #expect(FileManager.default.fileExists(atPath: staged.path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: journal.path).count == 1)
+    }
+
     @Test func aJournalWithNothingLeftToRestoreIsDropped() throws {
         let sandbox = try Sandbox()
         defer { sandbox.remove() }

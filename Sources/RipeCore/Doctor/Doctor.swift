@@ -137,19 +137,24 @@ public struct Doctor: Sendable {
         }
     }
 
-    package static func interruptedUpdates(in journalDirectory: URL) -> DoctorCheck {
+    /// Apps with an interrupted update waiting for recovery, read without changing anything.
+    package static func interruptedApps(in journalDirectory: URL) -> [String] {
         let files =
             (try? FileManager.default.contentsOfDirectory(at: journalDirectory, includingPropertiesForKeys: nil))
             ?? []
-        let apps = files.filter { $0.pathExtension == "json" }.map { file -> String in
+        return files.filter { $0.pathExtension == "json" }.map { file -> String in
             guard let data = try? Data(contentsOf: file),
                 let entry = try? JSONDecoder().decode(Replacer.JournalEntry.self, from: data)
             else { return file.lastPathComponent }
             return URL(filePath: entry.appPath).deletingPathExtension().lastPathComponent
-        }
+        }.sorted()
+    }
+
+    package static func interruptedUpdates(in journalDirectory: URL) -> DoctorCheck {
+        let apps = interruptedApps(in: journalDirectory)
         guard !apps.isEmpty else { return DoctorCheck("Updates", .ok, "no interrupted updates") }
         return DoctorCheck(
-            "Updates", .warning, "\(apps.count) interrupted: \(apps.sorted().joined(separator: ", "))",
+            "Updates", .warning, "\(apps.count) interrupted: \(apps.joined(separator: ", "))",
             hint: "The next `ripe pick` without --dry-run will try to finish each update or restore the old version.")
     }
 

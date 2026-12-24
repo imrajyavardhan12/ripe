@@ -84,9 +84,12 @@ struct PickCommand: AsyncParsableCommand {
     /// Recovers interrupted updates, or in a dry run only lists them. One line per note, labelled.
     func handleInterruptedUpdates(_ installer: Installer) -> [String] {
         guard dryRun else { return installer.recoverInterrupted().map { "Recovery: \($0)" } }
-        let check = Doctor.interruptedUpdates(in: installer.environment.journalDirectory)
-        guard check.status == .warning else { return [] }
-        return ["Interrupted: \(check.detail) (dry run, nothing changed). \(check.hint ?? "")"]
+        let apps = Doctor.interruptedApps(in: installer.environment.journalDirectory)
+        guard !apps.isEmpty else { return [] }
+        return [
+            "Interrupted updates: \(apps.joined(separator: ", ")) (dry run, nothing changed). "
+                + "The next `ripe pick` without --dry-run will finish each one or put the old version back."
+        ]
     }
 
     private func select(from report: Report, queries: [AppQuery]) throws -> [AppReport] {
