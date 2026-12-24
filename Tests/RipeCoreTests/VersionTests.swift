@@ -56,6 +56,11 @@ struct VersionTests {
         Case(installed: "154.0.8037.57", latest: "154.0.8037.57-1.1", expected: .same),  // ungoogled-chromium
         Case(installed: "155.0.1-1", latest: "157.0", expected: .older),  // LibreWolf
         Case(installed: "2026-09-30", latest: "2026-10-01", expected: .older),  // a date is not a revision
+        // ... and after a two-part version (accuracy run, extended list, 2026-12-16)
+        Case(installed: "31.1", latest: "31.1-1", expected: .same),  // emacs-app
+        Case(installed: "31.1", latest: "31.2-1", expected: .older),
+        Case(installed: "1.18", latest: "1.18-818", expected: .same),  // receipts: a build after the dash
+        Case(installed: "2026-09", latest: "2026-10", expected: .older),  // a year-month is not a revision
         // Unknown tags can't be ordered against each other
         Case(installed: "1.0-foo", latest: "1.0-bar", expected: nil),
         Case(installed: "1.0-foo", latest: "1.0-foo", expected: .same),
@@ -103,6 +108,7 @@ struct VersionTests {
         "0.9", "1", "1.0", "1.0.0", "1.0a1", "1.0a2", "1.0b1", "1.0b10", "1.0rc1", "1.0.1", "1.0-dev",
         "1.1", "1.10", "1.2-beta.3", "2.0 build 5", "2.0.5", "10.0", "154.1.96.59", "1.96.59.0",
         "2026.5", "31845296735", "0.21.3-Beta", "1.0-foo", "1.0-bar", "0.6.70-beta.20261112.1", "0.6.70",
+        "31.1-1", "31.1", "31.2-1", "1.18-818",
     ].compactMap(Version.init)
 
     @Test func antisymmetric() {

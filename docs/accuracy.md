@@ -2,6 +2,14 @@
 
 Ripe's headline metric is its false-positive rate: how often it claims an update that isn't real. It's measured two ways: the [Accuracy workflow](../.github/workflows/accuracy.yml) installs the latest version of popular apps on clean Macs every week and fails on any reported update, and each release gets a run on a real, everyday Mac. Notable runs are recorded here, newest first. When a verdict is wrong, the fix lands with a test built from the real case.
 
+## 2026-11-30 to 2026-12-21 · Accuracy and Pick workflows · 0.5.0-dev
+
+**1 false positive, on all three machines (extended list, 2026-12-16):** Emacs. Homebrew's `emacs-app` is `31.1-1` (emacsformacosx's build revision) and the bundle says `31.1`; the revision rule only applied after three or more parts, so it read as 31.1.1. It now applies after any dotted version (`VersionTests`, emacs-app and receipts rows). 12 casks have that shape (`31.1-1`, `1.18-818`, `90.0-82050`…). To review, not graded: Fork (its feed says 2.72.0, Homebrew still 2.70.2) and superwhisper (feed 3.8.0; Homebrew has since moved to 3.9.1, so a real update). DBX passed. The other failures were GitHub never assigning an arm64 runner (Accuracy 2026-11-30, 12-14, 12-21; Pick 2026-12-07, 12-21): jobs cancelled after 15 minutes in the queue with no steps, while the Intel jobs of the same runs passed. Clean: Accuracy 2026-11-29 (extended, dispatched) and 12-07; Pick 2026-11-30 and 12-15.
+
+## 2026-12-24 · maintainer's Mac (macOS 27, Apple silicon) · 0.5.0-dev
+
+34 apps: 17 ripe, 10 up to date, 7 unknown; identical before and after the revision fix.
+
 ## 2026-11-29 · maintainer's Mac (macOS 27, Apple silicon) · 0.5.0-dev
 
 33 apps: 16 ripe, 10 up to date, 7 unknown, 26 s (cold cache). No false positives. The big jumps are real: Claude 4.23118 → 7.37095 matches Anthropic's own update feed (`RELEASES.json`, 2026-11-24), and Raycast 2.14.1.0 is the cask's version for macOS 26 and later (its `variations` keep Sequoia and older on 1.104.39, which Ripe resolves per host). Codenotch's Sparkle feed still answers 404.
