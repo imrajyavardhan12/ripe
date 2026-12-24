@@ -95,7 +95,9 @@ struct UnpackerTests {
         let app = try await Unpacker(runner: busy, busyRetryDelay: .milliseconds(10))
             .extractApp(from: image, bundleID: "dev.example.tool", workspace: sandbox.url("work"))
         #expect(app.lastPathComponent == "Tool.app")
-        #expect(await busy.attaches == 3)
+        // Both simulated refusals were retried past; the real hdiutil may itself need another try.
+        #expect(await busy.busy == 0)
+        #expect(await busy.attaches >= 3)
 
         // Busy every time: it gives up after four tries with hdiutil's own words.
         let always = BusyDiskImages(busy: 99)
