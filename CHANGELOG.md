@@ -7,7 +7,6 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 **`ripe pick`**
 - `ripe pick --dry-run` no longer recovers interrupted updates (it moved apps back from the Trash or finished a swap, though a dry run should change nothing). It now only lists them; the next real `ripe pick` recovers them, as before.
 - If an update can't move the new version into place and can't put the old one back either, the verified new copy is now kept next to the app instead of deleted, so the next `ripe pick` can finish with it even if the Trash was emptied. Recovery that can't put an app back keeps its record for the next try; if something other than the app now sits where the app goes, it changes nothing and says where both copies are.
-- An app that updated itself after Ripe made its plan (while Ripe was downloading, or as the app quit) is no longer replaced. The download could be older than what the app just installed. Ripe now checks the app on disk once more right before swapping, stops with nothing changed, and reopens the app if it had quit it. Found in review.
 - An app that updated itself after Ripe made its plan (while Ripe was downloading, or as the app quit) is no longer replaced. The download could be older than what the app just installed. Ripe now checks the app on disk before quitting it and again right before swapping, and stops with nothing changed. Found in review.
 - When an update stops after Ripe has quit the app (for example, the old version can't be moved to the Trash), the app is reopened. Before, it stayed closed.
 
