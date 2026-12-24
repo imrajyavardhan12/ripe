@@ -19,7 +19,7 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 **Fixes**
 - `ripe why`, `pick`, `skip` and `unskip` find an app by a bundle ID that contains or ends in `.app`, like Xcode's `com.apple.dt.Xcode` or LuLu's `com.objective-see.lulu.app`. Found in review.
 **Offline runs**
-- When a source can't be reached and Ripe answers from its saved copy instead, `ripe`, `ripe --all` and `ripe why` now say how old that copy is ("Offline: some answers come from data saved 3 days ago…"). Before, those answers looked fresh. Old data can only miss an update, never invent one. Found in review.
+- When a server can't be reached and Ripe answers from its saved copy instead, `ripe`, `ripe --all`, `ripe why` and `ripe pick` now say how old that copy is ("Some sources couldn't be reached, so their answers come from data saved 3 days ago…"). Before, those answers looked fresh. Old data can only miss an update, never invent one. Found in review.
 
 ## [0.5.0] - 2026-12-24
 

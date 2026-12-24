@@ -45,7 +45,11 @@ public struct CachingHTTPClient: HTTPClient {
         do {
             fetched = try await upstream.get(conditional)
         } catch let error as HTTPError where error != .cancelled {
-            if let cached { return response(from: cached, for: request, status: .stale) }
+            if let cached {
+                var stale = response(from: cached, for: request, status: .stale)
+                stale.refreshError = error
+                return stale
+            }
             throw error
         }
 

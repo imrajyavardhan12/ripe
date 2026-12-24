@@ -199,10 +199,10 @@ struct ReportOutputTests {
     @Test func saysWhenAnswersComeFromOldData() {
         let renderer = ReportRenderer(terminal: Terminal(color: false))
         var report = Self.report
-        #expect(!renderer.renderAll(report).contains("Offline"))
+        #expect(!renderer.renderAll(report).contains("couldn't be reached"))
         report.staleSince = report.generatedAt.addingTimeInterval(-3 * 86400 - 60)
-        #expect(renderer.renderAll(report).contains("Offline: some answers come from data saved 3 days ago"))
-        #expect(renderer.renderOutdated(report).contains("Offline:"))
+        #expect(renderer.renderAll(report).contains("their answers come from data saved 3 days ago"))
+        #expect(renderer.renderOutdated(report).contains("couldn't be reached"))
         report.staleSince = report.generatedAt.addingTimeInterval(-600)
         #expect(renderer.staleNote(report)?.contains("saved 1 hour ago") == true)
         report.staleSince = report.generatedAt.addingTimeInterval(-5 * 3600)

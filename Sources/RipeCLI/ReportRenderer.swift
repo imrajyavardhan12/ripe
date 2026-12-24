@@ -138,8 +138,8 @@ struct ReportRenderer {
             hours < 48
             ? "\(max(1, Int(hours))) hour\(Int(hours) > 1 ? "s" : "")" : "\(Int(hours / 24)) days"
         return terminal.style(
-            "Offline: some answers come from data saved \(age) ago, so a newer release may be missing. "
-                + "Run `ripe` again when online.", .yellow)
+            "Some sources couldn't be reached, so their answers come from data saved \(age) ago "
+                + "and may miss a newer release. Run `ripe` again when online.", .yellow)
     }
 
     /// Shows build numbers only when the visible versions are equal but builds differ.

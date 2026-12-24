@@ -52,7 +52,9 @@ struct RipeCheckTests {
             let fetchedAt: [String: Date]
             func get(_ request: HTTPRequest) async throws -> HTTPResponse {
                 guard let date = fetchedAt[request.url.absoluteString] else { throw HTTPError.offline }
-                return HTTPResponse(url: request.url, status: 200, body: Data(), cache: .stale, fetchedAt: date)
+                let error: HTTPError = request.url.host() == "gone.example" ? .status(404) : .offline
+                return HTTPResponse(
+                    url: request.url, status: 200, body: Data(), cache: .stale, fetchedAt: date, refreshError: error)
             }
         }
         struct Fetching: UpdateSource {
@@ -73,6 +75,7 @@ struct RipeCheckTests {
         let old = Date(timeIntervalSince1970: 1_700_000_000)
         let http = OfflineHTTP(fetchedAt: [
             "https://a.example/1": old.addingTimeInterval(3600), "https://a.example/2": old,
+            "https://gone.example/feed": old.addingTimeInterval(-86400),
         ])
         func run(_ urls: [String]) async -> Report {
             await Ripe.check(
@@ -82,6 +85,9 @@ struct RipeCheckTests {
         }
         #expect(await run(["https://a.example/1", "https://a.example/2"]).staleSince == old, "the oldest copy")
         #expect(await run([]).staleSince == nil)
+        // A feed that now answers 404 still serves its old copy, but that isn't being offline.
+        #expect(await run(["https://gone.example/feed"]).staleSince == nil)
+        #expect(await run(["https://gone.example/feed", "https://a.example/2"]).staleSince == old)
     }
 
     @Test func slowSourceIsCutOffAtTheDeadline() async throws {

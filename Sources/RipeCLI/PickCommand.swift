@@ -57,6 +57,7 @@ struct PickCommand: AsyncParsableCommand {
         }
 
         print(renderer.renderPlan(plans, skipped: skipped, tools: installer.environment.tools))
+        if let note = ReportRenderer(terminal: terminal).staleNote(report) { print(note) }
         guard !plans.isEmpty, !dryRun else { return }
         guard try confirm(plans.count) else {
             print("Nothing picked.")
