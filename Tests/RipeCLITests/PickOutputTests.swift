@@ -18,6 +18,30 @@ struct PickOutputTests {
     let renderer = PickRenderer(terminal: Terminal(color: false))
     let noTools = HandOffTools(brew: nil, mas: nil)
 
+    @Test func dryRunReportsInterruptedUpdatesWithoutChangingAnything() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        let journal = root.appending(path: "journal")
+        try files.createDirectory(at: journal, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let app = root.appending(path: "Tool.app")
+        let staged = root.appending(path: ".Tool.ripe-1.app")
+        try files.createDirectory(at: staged, withIntermediateDirectories: false)
+        let record = journal.appending(path: "tool.json")
+        let data = try JSONEncoder().encode(["appPath": app.path, "stagedPath": staged.path])
+        try data.write(to: record)
+        var environment = Installer.Environment.live()
+        environment.journalDirectory = journal
+        let command = try PickCommand.parse(["--all", "--dry-run"])
+
+        let notes = command.handleInterruptedUpdates(Installer(environment: environment))
+
+        #expect(notes.contains { $0.contains("Tool") && $0.contains("dry run") })
+        #expect(!files.fileExists(atPath: app.path))
+        #expect(files.fileExists(atPath: staged.path))
+        #expect(try Data(contentsOf: record) == data)
+    }
+
     @Test func planSaysExactlyHowEachAppWillBeUpdated() {
         let download = Download(url: URL(filePath: "/x"), integrity: .edDSA(signature: "s"))
         let text = renderer.renderPlan(

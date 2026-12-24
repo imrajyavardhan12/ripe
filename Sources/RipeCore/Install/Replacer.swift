@@ -78,13 +78,17 @@ struct Replacer: Sendable {
             try fileManager.moveItem(at: staged, to: installed)
         } catch {
             let restored = (try? fileManager.moveItem(at: trashed, to: installed)) != nil
-            try? fileManager.removeItem(at: staged)
-            if restored { try? fileManager.removeItem(at: journal) }
+            // With the app missing, the verified new copy and the journal are the way back: if the
+            // Trash is emptied, the next run finishes the update with that copy.
+            if restored {
+                try? fileManager.removeItem(at: staged)
+                try? fileManager.removeItem(at: journal)
+            }
             throw InstallError(
                 .replace,
                 restored
                     ? "couldn't move the new version into place (\(error.localizedDescription)); the old version was restored."
-                    : "couldn't move the new version into place, and restoring failed. The old version is in the Trash at \(trashed.path)."
+                    : "couldn't move the new version into place, and restoring failed. The old version is in the Trash at \(trashed.path), and the verified new version is kept at \(staged.path); the next `ripe pick` puts one of them back."
             )
         }
         try? fileManager.removeItem(at: journal)
@@ -123,6 +127,11 @@ struct Replacer: Sendable {
                 if (try? fileManager.moveItem(at: staged, to: app)) != nil {
                     actions.append("finished an interrupted update of \(app.lastPathComponent)")
                 }
+            }
+            // Only discard recovery state once there's an app back in place.
+            guard fileManager.fileExists(atPath: app.path) else {
+                actions.append("couldn't recover \(app.lastPathComponent); the next `ripe pick` will retry")
+                continue
             }
             if fileManager.fileExists(atPath: staged.path) {
                 try? fileManager.removeItem(at: staged)

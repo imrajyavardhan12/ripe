@@ -67,7 +67,7 @@ public struct Doctor: Sendable {
         async let catalog = orchard()
         var checks = [apps(), homebrew(), mas()]
         checks += await [casks, store, catalog]
-        checks += [skips(), interruptedUpdates()]
+        checks += [skips(), Self.interruptedUpdates(in: journalDirectory)]
         return checks
     }
 
@@ -137,7 +137,7 @@ public struct Doctor: Sendable {
         }
     }
 
-    func interruptedUpdates() -> DoctorCheck {
+    package static func interruptedUpdates(in journalDirectory: URL) -> DoctorCheck {
         let files =
             (try? FileManager.default.contentsOfDirectory(at: journalDirectory, includingPropertiesForKeys: nil))
             ?? []
@@ -150,7 +150,7 @@ public struct Doctor: Sendable {
         guard !apps.isEmpty else { return DoctorCheck("Updates", .ok, "no interrupted updates") }
         return DoctorCheck(
             "Updates", .warning, "\(apps.count) interrupted: \(apps.sorted().joined(separator: ", "))",
-            hint: "The next `ripe pick` finishes each one or puts the old version back.")
+            hint: "The next `ripe pick` without --dry-run will try to finish each update or restore the old version.")
     }
 
     // MARK: Network

@@ -10,8 +10,8 @@ struct PickCommand: AsyncParsableCommand {
         discussion: """
             Homebrew and App Store apps are handed to brew and the App Store. Other apps are \
             downloaded, verified (checksum or EdDSA signature, code signature, matching Team ID, \
-            Gatekeeper) and swapped in; the old version goes to the Trash. Nothing changes until \
-            you confirm the plan.
+            Gatekeeper) and swapped in; the old version goes to the Trash. Unless you use --dry-run, \
+            Ripe recovers interrupted updates before asking you to confirm new ones.
             """
     )
 
@@ -38,8 +38,8 @@ struct PickCommand: AsyncParsableCommand {
         let terminal = Terminal.current()
         let renderer = PickRenderer(terminal: terminal)
         let installer = Installer(environment: .live())
-        for note in installer.recoverInterrupted() {
-            print(terminal.style("Recovered: \(note)", .yellow))
+        for note in handleInterruptedUpdates(installer) {
+            print(terminal.style("Recovery: \(note)", .yellow))
         }
 
         // The words together too, in case they're one name with spaces (`ripe pick LM Studio`).
@@ -79,6 +79,12 @@ struct PickCommand: AsyncParsableCommand {
         if results.contains(where: { if case .failure = $0.1 { true } else { false } }) {
             throw ExitCode.failure
         }
+    }
+
+    func handleInterruptedUpdates(_ installer: Installer) -> [String] {
+        guard dryRun else { return installer.recoverInterrupted() }
+        let check = Doctor.interruptedUpdates(in: installer.environment.journalDirectory)
+        return check.status == .warning ? ["\(check.detail) (dry run; no recovery attempted)"] : []
     }
 
     private func select(from report: Report, queries: [AppQuery]) throws -> [AppReport] {
