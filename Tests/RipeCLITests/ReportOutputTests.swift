@@ -216,6 +216,20 @@ struct ReportOutputTests {
         #expect(AppQuery("zzz").best(reports).isEmpty)
     }
 
+    @Test func aBundleIDContainingDotAppStillMatches() throws {
+        // `com.apple.dt.Xcode`: only a trailing `.app` is the bundle's extension.
+        let first = try #require(Self.report.apps.first)
+        let xcode = AppReport(
+            app: InstalledApp(
+                name: "Xcode", bundleID: "com.apple.dt.Xcode", url: URL(filePath: "/Applications/Xcode.app"),
+                version: AppVersion(short: "27.0", build: nil)),
+            verdict: first.verdict, evidence: [], explanation: "", managedBy: .appStore)
+        let reports = Self.report.apps + [xcode]
+        #expect(AppQuery("com.apple.dt.Xcode").best(reports).map(\.app.name) == ["Xcode"])
+        #expect(AppQuery("Xcode.app").best(reports).map(\.app.name) == ["Xcode"])
+        #expect(AppQuery("xcode.APP").best(reports).map(\.app.name) == ["Xcode"])
+    }
+
     @Test func namesWithSpacesNeedNoQuotes() throws {
         // The maintainer typed `ripe why LM Studio` and got "Unexpected argument 'Studio'" (0.3.0).
         #expect(try WhyCommand.parse(["Brave", "Browser"]).app == "Brave Browser")

@@ -138,7 +138,12 @@ struct AppQuery: Sendable {
         return unmatched && !together.best(reports).isEmpty ? [together] : separate
     }
 
-    init(_ text: String) { self.text = text.lowercased().replacingOccurrences(of: ".app", with: "") }
+    /// A trailing `.app` is the bundle's extension; one inside the text is part of a bundle ID
+    /// (`com.apple.dt.Xcode`).
+    init(_ text: String) {
+        let lowered = text.lowercased()
+        self.text = lowered.hasSuffix(".app") ? String(lowered.dropLast(4)) : lowered
+    }
 
     func matches(_ app: InstalledApp) -> Bool {
         matches(name: app.name) || app.bundleID.lowercased() == text
