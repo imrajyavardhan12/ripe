@@ -27,6 +27,8 @@ jobs:
         run: make lint
       - name: Re-run script tests
         run: sh scripts/rerun-unstarted.test.sh
+      - name: Accuracy grader tests
+        run: python3 -m unittest discover -s scripts/accuracy
       - name: Test
         run: make test
       - name: Universal release build

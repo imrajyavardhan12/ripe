@@ -11,6 +11,10 @@ Every app was just installed at the cask's current version, so:
   own feed is ahead of Homebrew. Listed for review with both versions; doesn't fail the run.
 - current: right. unknown: a coverage gap, counted by reason.
 
+Saying nothing would also produce no false positives, so the run also fails when Ripe finds fewer
+than MIN_FOUND of the installed apps, or answers (current or outdated) fewer than MIN_ANSWERED of
+those it finds. Clean runs from 2026-11 and 2026-12 found 100% and answered 93-99%.
+
 Writes a Markdown summary to $GITHUB_STEP_SUMMARY when set, and to stdout.
 """
 
@@ -21,6 +25,8 @@ import json
 import os
 import sys
 
+MIN_FOUND = 0.95
+MIN_ANSWERED = 0.85
 
 
 def same_version(latest: str | None, cask_version: str) -> bool:
@@ -71,10 +77,14 @@ def main(installed_path: str, report_path: str, expected: str = "80") -> int:
             unknown[app.get("reason", "unknown")] += 1
 
     reported = len(false_positives) + len(review)
+    answered = current + len(false_positives) + len(review) + len(stale)
+    found_rate = matched / len(installed) if installed else 0.0
+    answered_rate = answered / matched if matched else 0.0
     lines = [
         "## Ripe accuracy run",
         "",
         f"{len(installed)} casks installed, {matched} found by Ripe ({report.get('ripeVersion')}, {report.get('durationSeconds', 0):.1f} s).",
+        f"Coverage: {found_rate:.0%} found (floor {MIN_FOUND:.0%}), {answered_rate:.0%} of those answered (floor {MIN_ANSWERED:.0%}).",
         "",
         f"- **{len(false_positives)} false positives** (outdated by the very cask just installed)",
         f"- {len(stale)} installed from stale cask data (Homebrew lists a newer version; not Ripe's fault)",
@@ -103,6 +113,12 @@ def main(installed_path: str, report_path: str, expected: str = "80") -> int:
     # A run that installed little proves nothing; never let a broken harness pass as clean.
     if len(installed) < min_installed:
         print(f"only {len(installed)} casks installed (need {min_installed}); the harness itself is broken", file=sys.stderr)
+        return 2
+    if found_rate < MIN_FOUND:
+        print(f"Ripe found {matched} of {len(installed)} installed apps (need {MIN_FOUND:.0%}); discovery is broken", file=sys.stderr)
+        return 2
+    if answered_rate < MIN_ANSWERED:
+        print(f"Ripe answered {answered} of {matched} apps (need {MIN_ANSWERED:.0%}); a source is down or broken", file=sys.stderr)
         return 2
     if len(stale) > len(installed) // 10:
         print(f"{len(stale)} stale installs; the machine's cask data is out of date", file=sys.stderr)
