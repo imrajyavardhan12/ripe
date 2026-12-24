@@ -88,7 +88,7 @@ struct PickCommand: AsyncParsableCommand {
         guard !apps.isEmpty else { return [] }
         return [
             "Interrupted updates: \(apps.joined(separator: ", ")) (dry run, nothing changed). "
-                + "The next `ripe pick` without --dry-run will finish each one or put the old version back."
+                + "The next `ripe pick` without --dry-run will try to finish each one or put the old version back."
         ]
     }
 

@@ -126,7 +126,7 @@ struct Replacer: Sendable {
                 let isTheApp = expected.map { BundleInfo(url: app)?.bundleID.lowercased() == $0.lowercased() } ?? false
                 if !copies.isEmpty, !isTheApp {
                     actions.append(
-                        "something at \(app.path) isn't the app, so nothing was changed: \(copies.joined(separator: ", and "))"
+                        "something at \(app.path) isn't the app, so nothing was changed: \(copies.joined(separator: ", and ")). Move it away and the next `ripe pick` puts the app back, or delete those copies to stop this message"
                     )
                     continue
                 }
