@@ -84,7 +84,8 @@ def main(installed_path: str, report_path: str, expected: str = "80") -> int:
         "## Ripe accuracy run",
         "",
         f"{len(installed)} casks installed, {matched} found by Ripe ({report.get('ripeVersion')}, {report.get('durationSeconds', 0):.1f} s).",
-        f"Coverage: {found_rate:.0%} found (floor {MIN_FOUND:.0%}), {answered_rate:.0%} of those answered (floor {MIN_ANSWERED:.0%}).",
+        f"Coverage: {matched}/{len(installed)} found ({found_rate:.1%}, floor {MIN_FOUND:.0%}), "
+        f"{answered}/{matched} of those answered ({answered_rate:.1%}, floor {MIN_ANSWERED:.0%}).",
         "",
         f"- **{len(false_positives)} false positives** (outdated by the very cask just installed)",
         f"- {len(stale)} installed from stale cask data (Homebrew lists a newer version; not Ripe's fault)",
