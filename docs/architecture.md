@@ -239,7 +239,7 @@ So Ripe never needs the permission, under one rule: **only ever move whole bundl
 
 ## 14. Release engineering
 
-- **CI** (GitHub Actions, macOS runner): `swift format lint --strict`, `swift build`, `swift test`, universal release build, formula check. Weekly: the Accuracy and Pick workflows (real apps, real APIs); monthly: the extended accuracy list. GitHub cancels a job that waits 15 minutes without a hosted runner (macOS arm64 capacity, since 2026-11); the **Re-run unstarted** workflow (`scripts/rerun-unstarted.sh`) re-runs exactly those jobs, identified by GitHub's annotation, up to 5 attempts, and never a run that a newer one superseded or a person cancelled.
+- **CI** (GitHub Actions, macOS runner): `swift format lint --strict`, `swift build`, `swift test`, universal release build, formula check. Weekly: the Accuracy and Pick workflows (real apps, real APIs); monthly: the extended accuracy list. GitHub cancels a job that waits 15 minutes without a hosted runner (macOS arm64 capacity, since 2026-11); the **Re-run unstarted** workflow (`scripts/rerun-unstarted.sh`) re-runs them, identified by GitHub's annotation, only when every other job passed or was skipped (never a real failure, a person's cancel or a superseded run), waiting for each re-run before deciding again, up to 5 attempts.
 - **Release** on tag `vX.Y.Z`: universal binary (`--arch arm64 --arch x86_64`), stripped, `tar.gz` + SHA-256, provenance attestation, GitHub Release with notes from `CHANGELOG.md`, then bump the formula in the `homebrew-tap` repo.
 - SemVer. Pre-1.0: minor = features, patch = fixes. The JSON schema has its own version (§9).
 

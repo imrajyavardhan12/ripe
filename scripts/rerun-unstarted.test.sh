@@ -1,0 +1,99 @@
+#!/bin/sh
+# Tests scripts/rerun-unstarted.sh against a stub `gh` answering from fixtures. Needs jq.
+#
+#   sh scripts/rerun-unstarted.test.sh
+set -eu
+
+here="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin"
+failures=0
+
+# The stub: `gh api [-X GET] <path> [-f k=v]… -q <filter>` reads $FIX/<file>; `gh run rerun`
+# is logged and bumps the run to its next attempt with the jobs from after.json.
+cat > "$work/bin/gh" <<'STUB'
+#!/bin/sh
+if [ "$1 $2" = "run rerun" ]; then
+  echo rerun >> "$FIX/reruns"
+  [ -f "$FIX/after.json" ] && cp "$FIX/after.json" "$FIX/jobs.json"
+  jq '.run_attempt += 1' "$FIX/run.json" > "$FIX/run.next" && mv "$FIX/run.next" "$FIX/run.json"
+  exit 0
+fi
+path=""; filter="."
+while [ $# -gt 0 ]; do
+  case "$1" in
+    repos/*) path="$1" ;;
+    -q) filter="$2"; shift ;;
+  esac
+  shift
+done
+case "$path" in
+  */runs/*/jobs*) file=jobs.json ;;
+  */check-runs/*/annotations) file="annotations-$(echo "$path" | sed 's#.*/check-runs/\([0-9]*\)/.*#\1#').json" ;;
+  */workflows/*/runs) file=latest.json ;;
+  */actions/runs/*) file=run.json ;;
+esac
+[ -f "$FIX/$file" ] || { echo "stub: no $file" >&2; exit 1; }
+jq -r "$filter" "$FIX/$file"
+STUB
+chmod +x "$work/bin/gh"
+
+unstarted='[{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"}, {"message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]'
+concurrency='[{"message": "Canceling since a higher priority waiting request for ci-refs/heads/main exists"}]'
+
+job() { echo "{\"id\": $1, \"name\": \"$2\", \"conclusion\": \"$3\", \"steps\": $(if [ "$4" = 0 ]; then echo '[]'; else echo '[{}]'; fi)}"; }
+
+# case_ <name> <expected output> <expected re-runs, or `fails`> <jobs…>
+# Settings: MODE, ATTEMPT, LATEST (newest run id), AFTER (jobs once re-run), NO_ANNOTATIONS.
+case_() {
+  name="$1" expected="$2" reruns="$3"
+  shift 3
+  fix="$work/$name"
+  mkdir -p "$fix"
+  echo "{\"jobs\": [$(IFS=,; echo "$*")]}" > "$fix/jobs.json"
+  echo "{\"run_attempt\": ${ATTEMPT:-1}, \"status\": \"completed\", \"workflow_id\": 42, \"head_branch\": \"main\"}" > "$fix/run.json"
+  echo "{\"workflow_runs\": [{\"id\": ${LATEST:-100}}]}" > "$fix/latest.json"
+  [ -n "${NO_ANNOTATIONS:-}" ] || echo "$unstarted" > "$fix/annotations-1.json"
+  echo "$concurrency" > "$fix/annotations-2.json"
+  echo '[]' > "$fix/annotations-3.json"
+  [ -z "${AFTER:-}" ] || echo "{\"jobs\": [$AFTER]}" > "$fix/after.json"
+  status=0
+  output="$(FIX="$fix" PATH="$work/bin:$PATH" GITHUB_REPOSITORY=o/r DELAY=0 POLL=0 \
+    sh "$here/rerun-unstarted.sh" 100 ${MODE:+"$MODE"} 2>&1)" || status=$?
+  count=0
+  [ ! -f "$fix/reruns" ] || count="$(wc -l < "$fix/reruns" | tr -d ' ')"
+  # `VAR=x case_ …` keeps VAR set afterwards in POSIX shells: clear the settings for the next case.
+  unset MODE ATTEMPT LATEST AFTER NO_ANNOTATIONS
+  if [ "$reruns" = fails ]; then
+    [ "$status" -ne 0 ] && return 0
+    echo "FAIL $name: expected a non-zero exit, got: $output"
+    failures=$((failures + 1))
+    return 0
+  fi
+  case "$output" in
+    *"$expected"*) [ "$count" = "$reruns" ] && return 0 ;;
+  esac
+  echo "FAIL $name: expected \"$expected\" and $reruns re-run(s), got $count: $output"
+  failures=$((failures + 1))
+}
+
+ok_build="$(job 1 build cancelled 0)"
+MODE=--dry-run case_ only-unstarted "would re-run 1 job(s)" 0 "$ok_build" "$(job 9 'accuracy (macos-26)' skipped 0)"
+MODE=--dry-run case_ real-failure-beside-unstarted 'job "accuracy (macos-26)" ended failure' 0 \
+  "$(job 1 'accuracy (macos-15)' cancelled 0)" "$(job 4 'accuracy (macos-26)' failure 7)"
+MODE=--dry-run case_ person-cancel-beside-unstarted 'job "accuracy (macos-26)" ended cancelled' 0 \
+  "$(job 1 'accuracy (macos-15)' cancelled 0)" "$(job 3 'accuracy (macos-26)' cancelled 0)"
+MODE=--dry-run case_ concurrency-cancel 'job "test" ended cancelled' 0 "$(job 2 test cancelled 0)"
+MODE=--dry-run case_ all-passed "no job was left without a runner" 0 "$(job 5 test success 11)"
+MODE=--dry-run LATEST=101 case_ superseded "a newer run supersedes it" 0 "$ok_build"
+MODE=--dry-run ATTEMPT=5 case_ attempts-used-up "attempt 5 of 5; giving up" 0 "$ok_build"
+AFTER="$(job 1 build success 9)" case_ retries-until-a-runner-comes "no job was left without a runner" 1 "$ok_build"
+AFTER="$ok_build" case_ stops-after-max-attempts "attempt 5 of 5; giving up" 4 "$ok_build"
+NO_ANNOTATIONS=1 case_ api-failure-is-not-nothing-to-do "" fails "$ok_build"
+
+if [ "$failures" -gt 0 ]; then
+  echo "$failures failure(s)"
+  exit 1
+fi
+echo "rerun-unstarted: all cases passed"
