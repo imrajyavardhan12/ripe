@@ -78,16 +78,22 @@ struct FakeSignatures: CodeSignatureChecking {
 actor FakeApps: RunningAppControl {
     var running: Bool
     var refusesToQuit: Bool
+    /// Runs as the app quits: an app that installs its own update on quit.
+    let onQuit: (@Sendable () -> Void)?
     private(set) var launched: [URL] = []
 
-    init(running: Bool = false, refusesToQuit: Bool = false) {
+    init(running: Bool = false, refusesToQuit: Bool = false, onQuit: (@Sendable () -> Void)? = nil) {
         self.running = running
         self.refusesToQuit = refusesToQuit
+        self.onQuit = onQuit
     }
 
     func isRunning(_ app: InstalledApp) async -> Bool { running }
     func quit(_ app: InstalledApp, timeout: Duration) async -> Bool {
-        if !refusesToQuit { running = false }
+        if !refusesToQuit {
+            running = false
+            onQuit?()
+        }
         return !running
     }
     func launch(_ url: URL) async { launched.append(url) }

@@ -205,6 +205,20 @@ public struct Installer: Sendable {
             }
         }
 
+        // The plan was made from the bundle as it was then. An app that updated itself since
+        // (while Ripe downloaded, or as it quit) could be downgraded by this download: compare
+        // the bundle on disk with the one scanned, field for field, after the app has quit. The
+        // scanned Info.plist fields, not `app.version`, which orchard may read from elsewhere.
+        let now = BundleInfo(url: app.url)
+        guard let now, now.bundleID.lowercased() == app.bundleID.lowercased(), now.version == app.bundleVersion else {
+            if wasRunning, now != nil { await environment.apps.launch(app.url) }
+            let found = now.map { "\($0.version.display)" } ?? "gone"
+            throw InstallError(
+                .verify,
+                "\(app.name) changed since the plan (it was \(app.bundleVersion.display), now \(found)). \(unchanged) Run `ripe` again to see where it stands."
+            )
+        }
+
         progress("replacing (old version → Trash)")
         let trashed = try replacer.replace(app.url, with: newApp)
 

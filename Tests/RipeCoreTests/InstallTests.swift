@@ -468,12 +468,15 @@ struct InstallerTests {
         let installed: InstalledApp
         let plan: InstallPlan
 
-        init(newVersion: String = "2.0") async throws {
+        /// `orchardVersion`: the installed version as an orchard entry read it from elsewhere.
+        init(newVersion: String = "2.0", orchardVersion: String? = nil) async throws {
             sandbox = try Sandbox()
             let installedURL = try sandbox.app("Applications/Tool.app", version: "1.0")
-            installed = InstalledApp(
+            var app = InstalledApp(
                 name: "Tool", bundleID: "dev.example.tool", url: installedURL,
                 version: AppVersion(short: "1.0", build: nil))
+            if let orchardVersion { app.version = AppVersion(short: orchardVersion, build: nil) }
+            installed = app
             let new = try sandbox.app("release/Tool.app", version: newVersion)
             let archive = try await sandbox.zip(new, to: "tool.zip")
             let download = Download(
@@ -543,6 +546,61 @@ struct InstallerTests {
         #expect(error.message.contains("Nothing was changed"))
         #expect(setup.installedVersion == "1.0")
         #expect((try? FileManager.default.contentsOfDirectory(atPath: setup.sandbox.url("Trash").path)) ?? [] == [])
+    }
+
+    @Test func anOrchardVersionIsntAChangeOnDisk() async throws {
+        // The bundle says 1.0, orchard read 1.5 from the app's downloaded files: the bundle on
+        // disk is still the one scanned, so the update goes ahead.
+        let setup = try await Setup(orchardVersion: "1.5")
+        defer { setup.sandbox.remove() }
+        let outcome = try await setup.installer().run(setup.plan)
+        guard case .updated(let version, _, _) = outcome else {
+            Issue.record("expected an update, got \(outcome)")
+            return
+        }
+        #expect(version.short == "2.0")
+    }
+
+    /// The plan was made from the version installed then. If the app updated itself since, the
+    /// download may now be older: stop, leave the app as it is, and reopen it if Ripe quit it.
+    @Test(arguments: ["updated while downloading", "updated on quit", "removed on quit"])
+    func refusesWhenTheAppChangedSinceThePlan(_ scenario: String) async throws {
+        let setup = try await Setup()
+        defer { setup.sandbox.remove() }
+        let url = setup.installed.url
+        let selfUpdate: @Sendable () -> Void = {
+            let info: [String: Any] = [
+                "CFBundleIdentifier": "dev.example.tool", "CFBundleShortVersionString": "3.0",
+            ]
+            let data = try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            try? data?.write(to: url.appending(path: "Contents/Info.plist"))
+        }
+        let apps: FakeApps
+        switch scenario {
+        case "updated while downloading":
+            selfUpdate()
+            apps = FakeApps()
+        case "updated on quit": apps = FakeApps(running: true, onQuit: selfUpdate)
+        default: apps = FakeApps(running: true, onQuit: { try? FileManager.default.removeItem(at: url) })
+        }
+
+        let error = try await #require(throws: InstallError.self) {
+            try await setup.installer(apps: apps).run(setup.plan)
+        }
+        #expect(error.message.contains("changed since"))
+        #expect(error.message.contains("Nothing was changed"))
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: setup.sandbox.url("Trash").path)) ?? [] == [])
+        switch scenario {
+        case "removed on quit":
+            #expect(!FileManager.default.fileExists(atPath: url.path))
+            #expect(await apps.launched == [])
+        case "updated on quit":
+            #expect(setup.installedVersion == "3.0")
+            #expect(await apps.launched == [url], "Ripe quit it, so Ripe reopens it")
+        default:
+            #expect(setup.installedVersion == "3.0")
+            #expect(await apps.launched == [])
+        }
     }
 
     @Test func refusesATamperedDownload() async throws {
