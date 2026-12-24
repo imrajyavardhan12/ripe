@@ -25,6 +25,8 @@ jobs:
         run: swift --version
       - name: Lint
         run: make lint
+      - name: Re-run script tests
+        run: sh scripts/rerun-unstarted.test.sh
       - name: Test
         run: make test
       - name: Universal release build
