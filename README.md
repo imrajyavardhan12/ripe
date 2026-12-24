@@ -49,7 +49,7 @@ When Ripe isn't sure, it says `unknown` and tells you why, instead of guessing. 
   - the download matches its published SHA-256, or its Sparkle EdDSA signature checks out against the key inside **the app you already have**;
   - its code signature is valid, and its **Team ID matches your installed app's**: an update can't come from a different developer;
   - Gatekeeper accepts it, and it's newer than what you have.
-- Then the app is asked to quit (never forced), the old version goes to the **Trash**, and the new one moves in. Any failure restores the old version, and an interrupted update is recovered the next time Ripe runs.
+- Then the app is asked to quit (never forced), the old version goes to the **Trash**, and the new one moves in. If the swap fails, Ripe tries to restore the old version. The next `ripe pick` retries interrupted updates before planning new ones. `ripe pick --dry-run` only reports them.
 - `.pkg` installers are never run, and downloads that can't be verified are never installed. Ripe tells you where to get them instead.
 
 Ripe needs no special macOS permissions. Another [workflow](.github/workflows/pick.yml) updates real, older apps this way on clean Macs every week, and checks that a copy without a matching Team ID is refused untouched.
