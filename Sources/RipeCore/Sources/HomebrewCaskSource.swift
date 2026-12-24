@@ -97,10 +97,14 @@ public struct HomebrewCaskSource: UpdateSource {
             note: "cask \(tapCask.tap)/\(tapCask.token) from your local tap (current as of your last `brew update`)")
     }
 
+    /// The tap cask whose receipt says it installed this very bundle, at this path. A name match
+    /// alone could be an unrelated app called the same, and a tap's version says nothing about it.
     static func tapCask(for app: InstalledApp, on machine: Machine) -> TapCask? {
         let fileName = app.url.lastPathComponent
+        let path = CaskAppLocations.pathKey(app.url)
         let matches = machine.tapCasks.filter { cask in
             cask.appNames.contains { $0.caseInsensitiveCompare(fileName) == .orderedSame }
+                && machine.homebrewAppPaths[cask.token]?.contains(path) == true
         }
         return matches.count == 1 ? matches[0] : nil
     }

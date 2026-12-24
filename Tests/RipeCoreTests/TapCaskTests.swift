@@ -86,8 +86,10 @@ struct TapCaskTests {
     @Test func tapCaskDecidesForTheAppItInstalled() throws {
         let aerospace = TapCask(
             token: "aerospace", tap: "nikitabobko/tap", version: "0.22.0", appNames: ["AeroSpace.app"])
-        let machine = Machine.test(homebrewCasks: ["aerospace"], tapCasks: [aerospace])
         let app = InstalledApp.test("AeroSpace.app", bundleID: "bobko.aerospace", version: "0.21.3-Beta")
+        let machine = Machine.test(
+            homebrewCasks: ["aerospace"], tapCasks: [aerospace],
+            homebrewAppPaths: ["aerospace": [CaskAppLocations.pathKey(app.url)]])
         let index = try CaskIndex.build(fromAPI: try Fixture.data("cask-sample.json"))
 
         let outcome = try #require(HomebrewCaskSource.outcome(for: app, in: index, machine: machine))
@@ -103,12 +105,33 @@ struct TapCaskTests {
         #expect(report.verdict.release?.version == "0.22.0")
     }
 
+    @Test func aSameNameAppElsewhereGetsNoTapAnswer() throws {
+        // The tap cask installed /Applications/Foo.app; ~/Applications/Foo.app is another app that
+        // happens to share the name. The tap's version says nothing about it.
+        let foo = TapCask(token: "foo", tap: "a/b", version: "9.0", appNames: ["Foo.app"])
+        let machine = Machine.test(
+            homebrewCasks: ["foo"], tapCasks: [foo],
+            homebrewAppPaths: ["foo": [CaskAppLocations.pathKey(URL(filePath: "/Applications/Foo.app"))]])
+        let other = InstalledApp(
+            name: "Foo", bundleID: "com.other.foo", url: URL(filePath: "/Users/me/Applications/Foo.app"),
+            version: AppVersion(short: "1.0", build: nil))
+        #expect(HomebrewCaskSource.tapOutcome(for: other, on: machine) == nil)
+        // A receipt that names no app is no evidence either.
+        let unknown = Machine.test(homebrewCasks: ["foo"], tapCasks: [foo])
+        let here = InstalledApp.test("Foo.app", bundleID: "com.other.foo", version: "1.0")
+        #expect(HomebrewCaskSource.tapOutcome(for: here, on: unknown) == nil)
+        #expect(HomebrewCaskSource.tapOutcome(for: here, on: machine) != nil)
+    }
+
     @Test func answersOfflineToo() async throws {
         let aerospace = TapCask(
             token: "aerospace", tap: "nikitabobko/tap", version: "0.21.3-Beta", appNames: ["AeroSpace.app"])
-        let context = SourceContext(
-            http: FakeHTTPClient([]), machine: .test(homebrewCasks: ["aerospace"], tapCasks: [aerospace]))
         let app = InstalledApp.test("AeroSpace.app", bundleID: "bobko.aerospace", version: "0.21.3-Beta")
+        let context = SourceContext(
+            http: FakeHTTPClient([]),
+            machine: .test(
+                homebrewCasks: ["aerospace"], tapCasks: [aerospace],
+                homebrewAppPaths: ["aerospace": [CaskAppLocations.pathKey(app.url)]]))
         let outcomes = await HomebrewCaskSource().check([app], context: context)
         guard case .found(let release, _, _)? = outcomes[app.id] else {
             Issue.record("expected the tap to answer, got \(String(describing: outcomes[app.id]))")
