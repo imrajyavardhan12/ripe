@@ -46,6 +46,9 @@ struct IntegrityTests {
     }
 }
 
+/// One at a time: parallel `hdiutil create` and `attach` runs make the disk image service refuse
+/// ("Resource temporarily unavailable"), on CI runners and on Macs alike.
+@Suite(.serialized)
 struct UnpackerTests {
     @Test func detectsArchivesByContent() async throws {
         let sandbox = try Sandbox()
