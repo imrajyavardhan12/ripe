@@ -9,6 +9,7 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 
 **Fewer false updates**
 - An app whose released build calls itself a beta of the same version (DBX `0.6.70-beta.20261112.1`, installed by Homebrew's `dbx` 0.6.70) no longer shows as outdated against Homebrew or the App Store: it reads as unknown. A newer release is still an update, and an app's own update feed still ranks betas below their release. Found by the accuracy workflow.
+- A packaging revision after a two-part version is no longer read as part of the version: Emacs 31.1 against Homebrew's `emacs-app` 31.1-1 is up to date (it read as 31.1.1). The same applies to casks that put a build after the dash, like Receipts `1.18-818`. Revisions after three or more parts were already handled. Found by the accuracy workflow.
 
 **`ripe pick`**
 - `ripe pick` hands an app to `brew upgrade` only when Homebrew installed that copy. A second copy of a Homebrew app (in `~/Applications`, or one you downloaded yourself) used to be sent to brew too, which updated Homebrew's copy and left that one as it was. Ripe now reads where each cask put its apps from Homebrew's install receipt.

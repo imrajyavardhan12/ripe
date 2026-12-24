@@ -77,13 +77,13 @@ public struct Version: Sendable, Hashable, CustomStringConvertible {
                 text = String(text[..<dash])
             }
         }
-        // A packaging revision after a full version (`154.0.8037.57-1.1`, ungoogled-chromium;
-        // `155.0.1-1`, LibreWolf) isn't part of the upstream version. Only after three or more
-        // parts, so dates (`2026-09-30`) and short versions keep their dash.
+        // A packaging revision after a dotted version (`154.0.8037.57-1.1`, ungoogled-chromium;
+        // `155.0.1-1`, LibreWolf; `31.1-1`, emacs-app) isn't part of the upstream version. Only
+        // after a dot, so dates (`2026-09-30`, `2026-09`) keep their dash.
         if let dash = text.lastIndex(of: "-") {
             let base = text[..<dash]
             let suffix = text[text.index(after: dash)...]
-            if base.filter({ $0 == "." }).count >= 2, base.allSatisfy({ $0.isASCIINumber || $0 == "." }),
+            if base.contains("."), base.allSatisfy({ $0.isASCIINumber || $0 == "." }),
                 !suffix.isEmpty, suffix.allSatisfy({ $0.isASCIINumber || $0 == "." })
             {
                 text = String(base)
