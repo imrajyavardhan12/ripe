@@ -1,0 +1,29 @@
+name: Re-run unstarted
+
+# GitHub's macOS arm64 runners have been short since 2026-11: jobs that wait 15 minutes without
+# one are cancelled with no steps run, and the run reads as failed though nothing was tested.
+# This re-runs those jobs, and only those (see scripts/rerun-unstarted.sh for what it leaves alone).
+on:
+  workflow_run:
+    workflows: [CI, Accuracy, Pick, Release]
+    types: [completed]
+
+permissions:
+  actions: write  # re-run jobs
+  checks: read  # read job annotations
+  contents: read
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The default branch's script, never the triggering run's code.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Re-run jobs that got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          DELAY: "300"
+        run: scripts/rerun-unstarted.sh "$RUN"
