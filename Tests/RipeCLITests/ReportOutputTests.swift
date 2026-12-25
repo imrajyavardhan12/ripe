@@ -196,7 +196,7 @@ struct ReportOutputTests {
         #expect(text.contains("More: https://obsproject.com/notes.html"))
     }
 
-    @Test func saysWhenAnswersComeFromOldData() {
+    @Test func saysWhenAnswersComeFromOldData() throws {
         let renderer = ReportRenderer(terminal: Terminal(color: false))
         var report = Self.report
         let at = { (seconds: TimeInterval) in report.generatedAt.addingTimeInterval(-seconds) }
@@ -244,6 +244,16 @@ struct ReportOutputTests {
             since: at(2 * 86400), hosts: [], errors: ["d.example": .tooLarge(limit: 5_000_000)], offline: false)
         #expect(
             renderer.staleNote(report)?.hasPrefix("d.example failed (response larger than 5 MB), so answers") == true)
+        // A refused insecure URL: host and a fixed reason only. Reports get pasted publicly, and a
+        // feed URL's path or query can hold a license key or user ID.
+        let insecure = try #require(URL(string: "http://test.invalid/private-path?label=sample-value"))
+        report.staleData = StaleData(
+            since: at(2 * 86400), hosts: [], errors: ["test.invalid": .insecureURL(insecure)], offline: false)
+        let note = try #require(renderer.staleNote(report))
+        #expect(note.hasPrefix("test.invalid failed (refused insecure URL), so answers"))
+        #expect(!note.contains("private-path") && !note.contains("sample-value"))
+        #expect(!"\(HTTPError.insecureURL(insecure))".contains("private-path"), "no path in any output")
+        #expect(!"\(HTTPError.insecureURL(insecure))".contains("sample-value"), "no query in any output")
     }
 
     @Test func pathsUnderHomeAreShortened() {

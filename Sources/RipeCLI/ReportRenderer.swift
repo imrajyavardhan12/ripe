@@ -149,7 +149,11 @@ struct ReportRenderer {
             items.prefix(3).joined(separator: ", ") + (items.count > 3 ? " and \(items.count - 3) more" : "")
         }
         let answered = stale.errors.sorted { $0.key < $1.key }.map { host, error in
-            if case .status(let code) = error { "\(host) answered HTTP \(code)" } else { "\(host) failed (\(error))" }
+            switch error {
+            case .status(let code): "\(host) answered HTTP \(code)"
+            case .insecureURL: "\(host) failed (refused insecure URL)"  // never the URL's path or query
+            default: "\(host) failed (\(error))"
+            }
         }
         let causes = [
             stale.hosts.isEmpty ? nil : "Couldn't reach \(list(stale.hosts))",

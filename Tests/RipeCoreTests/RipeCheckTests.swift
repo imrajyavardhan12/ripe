@@ -54,6 +54,11 @@ struct RipeCheckTests {
                 switch request.url.host() {
                 case "up.example": return HTTPResponse(url: request.url, status: 200, body: Data())
                 case "saved.example": return HTTPResponse(url: request.url, status: 200, body: Data(), cache: .fresh)
+                case "huge.example": throw HTTPError.tooLarge(limit: 5_000_000)  // a body arrived, uncached
+                case nil:
+                    return HTTPResponse(
+                        url: request.url, status: 200, body: Data(), cache: .stale, fetchedAt: Date(),
+                        refreshError: .insecureURL(request.url))
                 default: break
                 }
                 guard let date = fetchedAt[request.url.absoluteString] else { throw HTTPError.offline }
@@ -113,6 +118,12 @@ struct RipeCheckTests {
             await run(["https://big.example/feed"]).staleData
                 == StaleData(
                     since: old, hosts: [], errors: ["big.example": .tooLarge(limit: 5_000_000)], offline: false))
+        // An oversized body that wasn't cached still means a server answered, in either order.
+        #expect(await run(["https://huge.example/feed", "https://a.example/2"]).staleData?.offline == false)
+        #expect(await run(["https://a.example/2", "https://huge.example/feed"]).staleData?.offline == false)
+        // Without a host name, the URL's path and query (which can hold an ID) are never kept.
+        let hostless = await run(["file:///private-path?label=sample-value"]).staleData
+        #expect(hostless?.errors.keys.contains { $0.contains("private") || $0.contains("sample") } == false)
         // A server answered (503) while another copy failed with no connection: not "offline".
         #expect(
             await run(["https://busy.example/feed", "https://a.example/2"]).staleData

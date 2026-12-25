@@ -6,9 +6,9 @@ public struct StaleData: Sendable, Hashable {
     public var since: Date
     /// The servers that couldn't be reached, sorted.
     public var hosts: [String]
-    /// The servers that answered, but with an error (a feed that now returns 404 or 503, an
-    /// oversized body), and the error: they're up, so this isn't "offline", but the answer stays
-    /// frozen until they recover. A server in `hosts` that also answered is listed here only.
+    /// The servers whose refresh failed for a reason other than being unreachable (a feed that now
+    /// returns 404 or 503, an oversized body, a refused insecure URL), and the error: the answer
+    /// stays frozen until they recover. A host listed here isn't repeated in `hosts`.
     public var errors: [String: HTTPError]
     /// The Mac reported no internet connection and no server answered: running again online will fix
     /// it. A timeout or a refused connection with nothing else answering (every other answer came
@@ -43,14 +43,21 @@ actor StaleCopies {
     func record(_ fetchedAt: Date, host: String, error: HTTPError) {
         oldestByHost[host] = min(oldestByHost[host] ?? fetchedAt, fetchedAt)
         if error == .offline { sawNoConnection = true }
-        if !error.isUnreachable {
-            errors[host] = errors[host] ?? error
-            reachedAServer = true
-        }
+        if !error.isUnreachable { errors[host] = errors[host] ?? error }
+        if Self.answered(error) { reachedAServer = true }
     }
 
     func reached() {
         reachedAServer = true
+    }
+
+    /// Whether this error means a server sent something back. Not a refused insecure URL: that can
+    /// be refused before any request is made.
+    static func answered(_ error: HTTPError) -> Bool {
+        switch error {
+        case .status, .tooLarge: true
+        case .insecureURL, .timedOut, .offline, .connection, .cancelled: false
+        }
     }
 
     /// Passes every request through, noting expired copies and whether any server answered.
@@ -63,15 +70,16 @@ actor StaleCopies {
             do {
                 response = try await upstream.get(request)
             } catch let error as HTTPError {
-                if case .status = error { await copies.reached() }
+                if StaleCopies.answered(error) { await copies.reached() }
                 throw error
             }
             switch response.cache {
             case .network, .revalidated: await copies.reached()
             case .stale:
                 if let error = response.refreshError, let fetchedAt = response.fetchedAt {
-                    await copies.record(fetchedAt, host: request.url.host() ?? request.url.absoluteString, error: error)
-                } else if let error = response.refreshError, !error.isUnreachable {
+                    // Never the whole URL: its path or query can hold an ID, and reports get pasted.
+                    await copies.record(fetchedAt, host: request.url.host() ?? "no host name", error: error)
+                } else if let error = response.refreshError, StaleCopies.answered(error) {
                     await copies.reached()
                 }
             case .fresh: break
