@@ -42,6 +42,17 @@ struct SkipListTests {
         var plain = SkipList()
         plain.skip(Self.raycast, release: release("2.6.0.0"))
         #expect(plain.entry(for: Self.raycast.bundleID)?.versions == ["2.6.0.0"])
+
+        // An app whose build equals its version: the build is still recorded, so 2.0 (2.1) shows.
+        var same = SkipList()
+        same.skip(Self.raycast, release: sparkle("2.0", build: "2.0"))
+        #expect(same.entry(for: Self.raycast.bundleID)?.versions == ["2.0 (2.0)"])
+        #expect(same.rule(for: Self.raycast, release: sparkle("2.0", build: "2.0")) == .version("2.0 (2.0)"))
+        #expect(same.rule(for: Self.raycast, release: sparkle("2.0", build: "2.1")) == nil)
+        // A plain skip written before keeps hiding that version, as it always did.
+        var legacy = SkipList()
+        legacy.skip(Self.raycast, version: "2.0")
+        #expect(legacy.rule(for: Self.raycast, release: sparkle("2.0", build: "2.0")) == .version("2.0"))
     }
 
     @Test func alwaysHidesEverythingUntilUnskipped() {
