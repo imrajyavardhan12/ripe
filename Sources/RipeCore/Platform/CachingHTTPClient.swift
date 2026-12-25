@@ -45,14 +45,20 @@ public struct CachingHTTPClient: HTTPClient {
         do {
             fetched = try await upstream.get(conditional)
         } catch let error as HTTPError where error != .cancelled {
-            if let cached { return response(from: cached, for: request, status: .stale) }
+            if let cached {
+                var stale = response(from: cached, for: request, status: .stale)
+                stale.refreshError = error
+                return stale
+            }
             throw error
         }
 
         if fetched.status == 304 {
             guard let cached else { throw HTTPError.status(304) }
             await cache.touch(key, fetchedAt: now())
-            return response(from: cached, for: request, status: .revalidated)
+            var confirmed = response(from: cached, for: request, status: .revalidated)
+            confirmed.fetchedAt = now()
+            return confirmed
         }
         let metadata = DiskCache.Metadata(
             url: request.url,
@@ -72,6 +78,8 @@ public struct CachingHTTPClient: HTTPClient {
         var headers: [String: String] = [:]
         headers["etag"] = cached.metadata.etag
         headers["last-modified"] = cached.metadata.lastModified
-        return HTTPResponse(url: request.url, status: 200, headers: headers, body: cached.body, cache: status)
+        return HTTPResponse(
+            url: request.url, status: 200, headers: headers, body: cached.body, cache: status,
+            fetchedAt: cached.metadata.fetchedAt)
     }
 }

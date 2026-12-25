@@ -103,6 +103,8 @@ struct CachingHTTPClientTests {
         let stale = try await http.get(request)
         #expect(stale.cache == .stale)
         #expect(String(decoding: stale.body, as: UTF8.self) == "v1")
+        #expect(stale.fetchedAt == clock.now.addingTimeInterval(-3600), "says how old it is")
+        #expect(stale.refreshError == .offline, "and why it wasn't refreshed")
     }
 
     @Test func failsWhenOfflineWithNothingCached() async {

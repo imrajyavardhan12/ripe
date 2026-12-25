@@ -18,6 +18,8 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 - Skipping an update from an app's own Sparkle feed now skips that build (`2.0 (100)` in `skips.json`), so a later build of the same version, which the app's updater would offer, shows up again. Skips recorded before stay as they were. Found in review.
 **Fixes**
 - `ripe why`, `pick`, `skip` and `unskip` find an app by a bundle ID that contains or ends in `.app`, like Xcode's `com.apple.dt.Xcode` or LuLu's `com.objective-see.lulu.app`. Found in review.
+**Offline runs**
+- When a server can't be reached and Ripe answers from its saved copy instead, `ripe`, `ripe --all`, `ripe why` and `ripe pick` now say how old that copy is: "Offline: answers come from data saved 3 days ago…" when the Mac has no internet connection, or "Couldn't reach example.com, so answers from there come from data saved 3 days ago…" when only some servers couldn't. Before, those answers looked fresh. Old data can only miss an update, never invent one. Found in review.
 
 ## [0.5.0] - 2026-12-24
 

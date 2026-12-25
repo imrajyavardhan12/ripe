@@ -196,6 +196,32 @@ struct ReportOutputTests {
         #expect(text.contains("More: https://obsproject.com/notes.html"))
     }
 
+    @Test func saysWhenAnswersComeFromOldData() {
+        let renderer = ReportRenderer(terminal: Terminal(color: false))
+        var report = Self.report
+        let at = { (seconds: TimeInterval) in report.generatedAt.addingTimeInterval(-seconds) }
+        #expect(renderer.staleNote(report) == nil)
+        #expect(!renderer.renderAll(report).contains("saved"))
+
+        report.staleData = StaleData(since: at(3 * 86400 + 60), hosts: ["a.example"], offline: true)
+        #expect(renderer.renderAll(report).contains("Offline: answers come from data saved 3 days ago"))
+        #expect(renderer.renderOutdated(report).contains("Run `ripe` again when online."))
+        report.staleData = StaleData(since: at(600), hosts: ["a.example"], offline: true)
+        #expect(renderer.staleNote(report)?.contains("saved 1 hour ago") == true)
+        report.staleData = StaleData(since: at(5 * 3600), hosts: ["a.example"], offline: true)
+        #expect(renderer.staleNote(report)?.contains("saved 5 hours ago") == true)
+
+        // Online: name the hosts, and don't tell people to go online.
+        report.staleData = StaleData(since: at(2 * 86400), hosts: ["a.example", "b.example"], offline: false)
+        let online = renderer.staleNote(report) ?? ""
+        #expect(
+            online.contains(
+                "Couldn't reach a.example, b.example, so answers from there come from data saved 2 days ago"))
+        #expect(!online.contains("when online"))
+        report.staleData?.hosts = ["a", "b", "c", "d", "e"]
+        #expect(renderer.staleNote(report)?.contains("Couldn't reach a, b, c and 2 more,") == true)
+    }
+
     @Test func pathsUnderHomeAreShortened() {
         let home = "/Users/someone"
         #expect(

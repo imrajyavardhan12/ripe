@@ -47,14 +47,23 @@ public struct HTTPResponse: Sendable {
     public var headers: [String: String]
     public var body: Data
     public var cache: CacheStatus
+    /// For a cached copy, when it was last fetched or confirmed current; nil straight from the network.
+    public var fetchedAt: Date?
+    /// For a `.stale` copy, why the refresh failed.
+    public var refreshError: HTTPError?
 
-    public init(url: URL, status: Int, headers: [String: String] = [:], body: Data, cache: CacheStatus = .network) {
+    public init(
+        url: URL, status: Int, headers: [String: String] = [:], body: Data, cache: CacheStatus = .network,
+        fetchedAt: Date? = nil, refreshError: HTTPError? = nil
+    ) {
         self.url = url
         self.status = status
         self.headers = Dictionary(
             headers.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
         self.body = body
         self.cache = cache
+        self.fetchedAt = fetchedAt
+        self.refreshError = refreshError
     }
 
     public func header(_ name: String) -> String? { headers[name.lowercased()] }
@@ -68,6 +77,14 @@ public enum HTTPError: Error, Sendable, Hashable, CustomStringConvertible {
     case offline
     case connection(String)
     case cancelled
+
+    /// The server couldn't be reached at all, as opposed to answering with an error.
+    public var isUnreachable: Bool {
+        switch self {
+        case .timedOut, .offline, .connection: true
+        case .insecureURL, .status, .tooLarge, .cancelled: false
+        }
+    }
 
     public var description: String {
         switch self {
