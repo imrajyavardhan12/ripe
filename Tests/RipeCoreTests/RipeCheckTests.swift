@@ -54,12 +54,19 @@ struct RipeCheckTests {
                 switch request.url.host() {
                 case "up.example": return HTTPResponse(url: request.url, status: 200, body: Data())
                 case "saved.example": return HTTPResponse(url: request.url, status: 200, body: Data(), cache: .fresh)
+                case "huge.example": throw HTTPError.tooLarge(limit: 5_000_000)  // a body arrived, uncached
+                case nil:
+                    return HTTPResponse(
+                        url: request.url, status: 200, body: Data(), cache: .stale, fetchedAt: Date(),
+                        refreshError: .insecureURL(request.url))
                 default: break
                 }
                 guard let date = fetchedAt[request.url.absoluteString] else { throw HTTPError.offline }
                 let error: HTTPError =
                     switch request.url.host() {
                     case "gone.example": .status(404)
+                    case "busy.example": .status(503)
+                    case "big.example": .tooLarge(limit: 5_000_000)
                     case "slow.example": .timedOut
                     default: .offline
                     }
@@ -86,6 +93,7 @@ struct RipeCheckTests {
         let http = OfflineHTTP(fetchedAt: [
             "https://a.example/1": old.addingTimeInterval(3600), "https://a.example/2": old,
             "https://gone.example/feed": old.addingTimeInterval(-86400), "https://slow.example/feed": old,
+            "https://busy.example/feed": old, "https://big.example/feed": old,
         ])
         func run(_ urls: [String]) async -> Report {
             await Ripe.check(
@@ -96,8 +104,30 @@ struct RipeCheckTests {
         let offline = await run(["https://a.example/1", "https://a.example/2"]).staleData
         #expect(offline == StaleData(since: old, hosts: ["a.example"], offline: true), "the oldest copy")
         #expect(await run([]).staleData == nil)
-        // A feed that now answers 404 still serves its old copy, but its server answered.
-        #expect(await run(["https://gone.example/feed"]).staleData == nil)
+        // A server that answers with an error is up, so not offline, but its old copy still freezes
+        // the answer: it's reported by name, with the status.
+        #expect(
+            await run(["https://busy.example/feed"]).staleData
+                == StaleData(since: old, hosts: [], errors: ["busy.example": .status(503)], offline: false))
+        #expect(
+            await run(["https://gone.example/feed"]).staleData
+                == StaleData(
+                    since: old.addingTimeInterval(-86400), hosts: [], errors: ["gone.example": .status(404)],
+                    offline: false))
+        #expect(
+            await run(["https://big.example/feed"]).staleData
+                == StaleData(
+                    since: old, hosts: [], errors: ["big.example": .tooLarge(limit: 5_000_000)], offline: false))
+        // An oversized body that wasn't cached still means a server answered, in either order.
+        #expect(await run(["https://huge.example/feed", "https://a.example/2"]).staleData?.offline == false)
+        #expect(await run(["https://a.example/2", "https://huge.example/feed"]).staleData?.offline == false)
+        // Without a host name, the URL's path and query (which can hold an ID) are never kept.
+        let hostless = await run(["file:///private-path?label=sample-value"]).staleData
+        #expect(hostless?.errors.keys.contains { $0.contains("private") || $0.contains("sample") } == false)
+        // A server answered (503) while another copy failed with no connection: not "offline".
+        #expect(
+            await run(["https://busy.example/feed", "https://a.example/2"]).staleData
+                == StaleData(since: old, hosts: ["a.example"], errors: ["busy.example": .status(503)], offline: false))
         // Online, an unreachable host is still reported, by name: a blocked feed mustn't freeze silently.
         #expect(
             await run(["https://up.example/feed", "https://a.example/2"]).staleData

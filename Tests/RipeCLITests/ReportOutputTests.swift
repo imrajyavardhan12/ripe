@@ -196,7 +196,7 @@ struct ReportOutputTests {
         #expect(text.contains("More: https://obsproject.com/notes.html"))
     }
 
-    @Test func saysWhenAnswersComeFromOldData() {
+    @Test func saysWhenAnswersComeFromOldData() throws {
         let renderer = ReportRenderer(terminal: Terminal(color: false))
         var report = Self.report
         let at = { (seconds: TimeInterval) in report.generatedAt.addingTimeInterval(-seconds) }
@@ -206,7 +206,12 @@ struct ReportOutputTests {
         report.staleData = StaleData(since: at(3 * 86400 + 60), hosts: ["a.example"], offline: true)
         #expect(renderer.renderAll(report).contains("Offline: answers come from data saved 3 days ago"))
         #expect(renderer.renderOutdated(report).contains("Run `ripe` again when online."))
+        // Under an hour: minutes, not rounded up to an hour.
         report.staleData = StaleData(since: at(600), hosts: ["a.example"], offline: true)
+        #expect(renderer.staleNote(report)?.contains("saved 10 minutes ago") == true)
+        report.staleData = StaleData(since: at(20), hosts: ["a.example"], offline: true)
+        #expect(renderer.staleNote(report)?.contains("saved 1 minute ago") == true)
+        report.staleData = StaleData(since: at(90 * 60), hosts: ["a.example"], offline: true)
         #expect(renderer.staleNote(report)?.contains("saved 1 hour ago") == true)
         report.staleData = StaleData(since: at(5 * 3600), hosts: ["a.example"], offline: true)
         #expect(renderer.staleNote(report)?.contains("saved 5 hours ago") == true)
@@ -220,6 +225,35 @@ struct ReportOutputTests {
         #expect(!online.contains("when online"))
         report.staleData?.hosts = ["a", "b", "c", "d", "e"]
         #expect(renderer.staleNote(report)?.contains("Couldn't reach a, b, c and 2 more,") == true)
+
+        // A server that answered with an error: named with its status, never "offline".
+        report.staleData = StaleData(
+            since: at(2 * 86400), hosts: [], errors: ["b.example": .status(503)], offline: false)
+        #expect(
+            renderer.staleNote(report)
+                == "b.example answered HTTP 503, so answers from there come from data saved 2 days ago "
+                + "and may miss a newer release.")
+        report.staleData = StaleData(
+            since: at(2 * 86400), hosts: ["a.example"], errors: ["c.example": .status(404), "b.example": .status(503)],
+            offline: false)
+        #expect(
+            renderer.staleNote(report)
+                == "Couldn't reach a.example, and b.example answered HTTP 503, c.example answered HTTP 404, so answers "
+                + "from there come from data saved 2 days ago and may miss a newer release.")
+        report.staleData = StaleData(
+            since: at(2 * 86400), hosts: [], errors: ["d.example": .tooLarge(limit: 5_000_000)], offline: false)
+        #expect(
+            renderer.staleNote(report)?.hasPrefix("d.example failed (response larger than 5 MB), so answers") == true)
+        // A refused insecure URL: host and a fixed reason only. Reports get pasted publicly, and a
+        // feed URL's path or query can hold a license key or user ID.
+        let insecure = try #require(URL(string: "http://test.invalid/private-path?label=sample-value"))
+        report.staleData = StaleData(
+            since: at(2 * 86400), hosts: [], errors: ["test.invalid": .insecureURL(insecure)], offline: false)
+        let note = try #require(renderer.staleNote(report))
+        #expect(note.hasPrefix("test.invalid failed (refused insecure URL), so answers"))
+        #expect(!note.contains("private-path") && !note.contains("sample-value"))
+        #expect(!"\(HTTPError.insecureURL(insecure))".contains("private-path"), "no path in any output")
+        #expect(!"\(HTTPError.insecureURL(insecure))".contains("sample-value"), "no query in any output")
     }
 
     @Test func pathsUnderHomeAreShortened() {

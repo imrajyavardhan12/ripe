@@ -88,7 +88,8 @@ public enum HTTPError: Error, Sendable, Hashable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .insecureURL(let url): "refused plain-HTTP URL \(url.absoluteString)"
+        // Host only: output gets pasted publicly, and a feed URL's path or query can hold an ID.
+        case .insecureURL(let url): "refused plain-HTTP URL (\(url.host() ?? "no host name"))"
         case .status(let code): "HTTP \(code)"
         case .tooLarge(let limit): "response larger than \(limit / 1_000_000) MB"
         case .timedOut: "timed out"

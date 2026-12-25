@@ -130,23 +130,42 @@ struct ReportRenderer {
         return lines.joined(separator: "\n")
     }
 
-    /// Says when some answers came from an expired cached copy because a source was unreachable.
+    /// Says when some answers came from an expired cached copy because a refresh failed.
     func staleNote(_ report: Report) -> String? {
         guard let stale = report.staleData else { return nil }
-        let hours = max(0, report.generatedAt.timeIntervalSince(stale.since)) / 3600
+        let seconds = max(0, report.generatedAt.timeIntervalSince(stale.since))
         let age =
-            hours < 48
-            ? "\(max(1, Int(hours))) hour\(Int(hours) > 1 ? "s" : "")" : "\(Int(hours / 24)) days"
-        guard !stale.offline else {
+            switch seconds {
+            case ..<3600: Self.count(max(1, Int(seconds / 60)), "minute")
+            case ..<(48 * 3600): Self.count(Int(seconds / 3600), "hour")
+            default: Self.count(Int(seconds / 86400), "day")
+            }
+        if stale.offline {
             return terminal.style(
                 "Offline: answers come from data saved \(age) ago and may miss a newer release. "
                     + "Run `ripe` again when online.", .yellow)
         }
-        let shown = stale.hosts.prefix(3).joined(separator: ", ")
-        let more = stale.hosts.count > 3 ? " and \(stale.hosts.count - 3) more" : ""
+        func list(_ items: [String]) -> String {
+            items.prefix(3).joined(separator: ", ") + (items.count > 3 ? " and \(items.count - 3) more" : "")
+        }
+        let answered = stale.errors.sorted { $0.key < $1.key }.map { host, error in
+            switch error {
+            case .status(let code): "\(host) answered HTTP \(code)"
+            case .insecureURL: "\(host) failed (refused insecure URL)"  // never the URL's path or query
+            default: "\(host) failed (\(error))"
+            }
+        }
+        let causes = [
+            stale.hosts.isEmpty ? nil : "Couldn't reach \(list(stale.hosts))",
+            answered.isEmpty ? nil : list(answered),
+        ].compactMap { $0 }.joined(separator: ", and ")
         return terminal.style(
-            "Couldn't reach \(shown)\(more), so answers from there come from data saved \(age) ago "
-                + "and may miss a newer release.", .yellow)
+            "\(causes), so answers from there come from data saved \(age) ago and may miss a newer release.",
+            .yellow)
+    }
+
+    private static func count(_ number: Int, _ unit: String) -> String {
+        "\(number) \(unit)\(number == 1 ? "" : "s")"
     }
 
     /// Shows build numbers only when the visible versions are equal but builds differ.

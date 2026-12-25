@@ -21,6 +21,7 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 **Offline runs**
 - When a server can't be reached and Ripe answers from its saved copy instead, `ripe`, `ripe --all`, `ripe why` and `ripe pick` now say how old that copy is: "Offline: answers come from data saved 3 days ago…" when the Mac has no internet connection, or "Couldn't reach example.com, so answers from there come from data saved 3 days ago…" when only some servers couldn't. Before, those answers looked fresh. Old data can only miss an update, never invent one. Found in review.
 - `ripe doctor` now says why it used a saved copy: "unreachable (timed out)", "unreachable (no internet connection)", "answered HTTP 503" or "refresh failed (…)". Before, it called every saved copy "offline", even when the server was up and answering with an error.
+- When a server can't be reached and Ripe answers from its saved copy instead, `ripe`, `ripe --all`, `ripe why` and `ripe pick` now say how old that copy is: "Offline: answers come from data saved 3 days ago…" when the Mac has no internet connection, "Couldn't reach example.com, so answers from there come from data saved 3 days ago…" when only some servers couldn't, and "example.com answered HTTP 503, so…" when a server is up but answers with an error (a feed that now returns 404 can otherwise freeze an app's answer for good). Before, those answers looked fresh. Old data can only miss an update, never invent one. Found in review.
 
 ## [0.5.0] - 2026-12-24
 
