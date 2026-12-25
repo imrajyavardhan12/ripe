@@ -99,7 +99,7 @@ struct UnskipCommand: ParsableCommand {
         var skips = try loadSkips(store)
         let query = AppQuery(app)
         // Works from the skip list alone, so an uninstalled app can still be unskipped.
-        let matches = skips.apps.filter { id, entry in query.matches(name: entry.name) || id == query.text }
+        let matches = skips.apps.filter { id, entry in query.matches(name: entry.name) || query.matches(bundleID: id) }
         guard let (bundleID, entry) = matches.first, matches.count == 1 else {
             throw RipeError(
                 matches.isEmpty

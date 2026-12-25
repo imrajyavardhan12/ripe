@@ -216,6 +216,35 @@ struct ReportOutputTests {
         #expect(AppQuery("zzz").best(reports).isEmpty)
     }
 
+    @Test func aBundleIDContainingDotAppStillMatches() throws {
+        // `com.apple.dt.Xcode`: only a trailing `.app` is the bundle's extension.
+        let first = try #require(Self.report.apps.first)
+        let xcode = AppReport(
+            app: InstalledApp(
+                name: "Xcode", bundleID: "com.apple.dt.Xcode", url: URL(filePath: "/Applications/Xcode.app"),
+                version: AppVersion(short: "27.0", build: nil)),
+            verdict: first.verdict, evidence: [], explanation: "", managedBy: .appStore)
+        let lulu = AppReport(
+            app: InstalledApp(
+                name: "LuLu", bundleID: "com.objective-see.lulu.app", url: URL(filePath: "/Applications/LuLu.app"),
+                version: AppVersion(short: "3.1.5", build: nil)),
+            verdict: first.verdict, evidence: [], explanation: "", managedBy: .none)
+        let reports = Self.report.apps + [xcode, lulu]
+        #expect(AppQuery("com.objective-see.lulu.app").best(reports).map(\.app.name) == ["LuLu"], "ends in .app")
+        #expect(AppQuery("LuLu.app").best(reports).map(\.app.name) == ["LuLu"])
+        // The ID as typed beats the same ID without `.app`.
+        let luluLite = AppReport(
+            app: InstalledApp(
+                name: "LuLu Lite", bundleID: "com.objective-see.lulu",
+                url: URL(filePath: "/Applications/LuLu Lite.app"),
+                version: AppVersion(short: "1.0", build: nil)),
+            verdict: first.verdict, evidence: [], explanation: "", managedBy: .none)
+        #expect(AppQuery("com.objective-see.lulu.app").best(reports + [luluLite]).map(\.app.name) == ["LuLu"])
+        #expect(AppQuery("com.apple.dt.Xcode").best(reports).map(\.app.name) == ["Xcode"])
+        #expect(AppQuery("Xcode.app").best(reports).map(\.app.name) == ["Xcode"])
+        #expect(AppQuery("xcode.APP").best(reports).map(\.app.name) == ["Xcode"])
+    }
+
     @Test func namesWithSpacesNeedNoQuotes() throws {
         // The maintainer typed `ripe why LM Studio` and got "Unexpected argument 'Studio'" (0.3.0).
         #expect(try WhyCommand.parse(["Brave", "Browser"]).app == "Brave Browser")

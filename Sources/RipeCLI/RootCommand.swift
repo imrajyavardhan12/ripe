@@ -126,7 +126,10 @@ struct RipeError: Error, CustomStringConvertible {
 
 /// Finds apps by what a person would type: the Finder name, a bundle ID, or a unique prefix.
 struct AppQuery: Sendable {
+    /// For names: without a trailing `.app` (`OBS.app` → `obs`).
     let text: String
+    /// For bundle IDs: as typed, lowercased. A bundle ID can end in `.app` (`com.objective-see.lulu.app`).
+    let raw: String
 
     /// Several words meant as one name: `ripe pick LM Studio`. When some word on its own matches no
     /// app but all of them together do, they're one app; otherwise each word is its own app.
@@ -138,19 +141,32 @@ struct AppQuery: Sendable {
         return unmatched && !together.best(reports).isEmpty ? [together] : separate
     }
 
-    init(_ text: String) { self.text = text.lowercased().replacingOccurrences(of: ".app", with: "") }
+    /// A trailing `.app` is the bundle's extension; one inside the text is part of a bundle ID
+    /// (`com.apple.dt.Xcode`).
+    init(_ text: String) {
+        let lowered = text.lowercased()
+        self.raw = lowered
+        self.text = lowered.hasSuffix(".app") ? String(lowered.dropLast(4)) : lowered
+    }
+
+    func matches(bundleID: String) -> Bool {
+        let id = bundleID.lowercased()
+        return id == raw || id == text
+    }
 
     func matches(_ app: InstalledApp) -> Bool {
-        matches(name: app.name) || app.bundleID.lowercased() == text
+        matches(name: app.name) || matches(bundleID: app.bundleID)
     }
 
     func matches(name: String) -> Bool {
         name.lowercased().hasPrefix(text)
     }
 
-    /// Exact name or bundle ID matches win over prefix matches.
+    /// The bundle ID exactly as typed wins, then an exact name or bundle ID, then prefix matches.
     func best(_ reports: [AppReport]) -> [AppReport] {
-        let exact = reports.filter { $0.app.name.lowercased() == text || $0.app.bundleID.lowercased() == text }
+        let typed = reports.filter { $0.app.bundleID.lowercased() == raw }
+        if !typed.isEmpty { return typed }
+        let exact = reports.filter { $0.app.name.lowercased() == text || matches(bundleID: $0.app.bundleID) }
         return exact.isEmpty ? reports.filter { matches($0.app) } : exact
     }
 }
