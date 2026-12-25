@@ -54,11 +54,17 @@ def main(installed_path: str, report_path: str, expected: str = "80") -> int:
     report = json.load(open(report_path, encoding="utf-8"))
 
     false_positives, review, stale, unknown, current = [], [], [], collections.Counter(), 0
-    matched = 0
+    matched, seen, duplicates = 0, set(), set()
     for app in report["apps"]:
         cask = installed.get(app["name"].lower())
         if cask is None:
             continue
+        if app["name"].lower() in seen:
+            # A second copy (a leftover install elsewhere): it must not count toward coverage, and
+            # which copy's verdict is right can't be known, so the run fails below.
+            duplicates.add(app["name"])
+            continue
+        seen.add(app["name"].lower())
         matched += 1
         token, cask_version = cask
         latest = app.get("latest") or {}
@@ -99,6 +105,8 @@ def main(installed_path: str, report_path: str, expected: str = "80") -> int:
             lines += [f"### {title}", "", "| App | Cask | Cask version | Installed | Ripe says | Source | Why |", "|---|---|---|---|---|---|---|"]
             lines += ["| " + " | ".join(str(value).replace("|", "\\|") for value in row) + " |" for row in rows]
             lines.append("")
+    if duplicates:
+        lines += [f"Found more than once (can't be graded): {', '.join(sorted(duplicates))}", ""]
     if elsewhere:
         lines += [f"Not graded (already installed outside the test folder): {', '.join(sorted(elsewhere))}", ""]
     missing = sorted(set(installed) - {app["name"].lower() for app in report["apps"]})
@@ -114,6 +122,9 @@ def main(installed_path: str, report_path: str, expected: str = "80") -> int:
     # A run that installed little proves nothing; never let a broken harness pass as clean.
     if len(installed) < min_installed:
         print(f"only {len(installed)} casks installed (need {min_installed}); the harness itself is broken", file=sys.stderr)
+        return 2
+    if duplicates:
+        print(f"{len(duplicates)} apps found more than once ({', '.join(sorted(duplicates))}); the run can't be graded", file=sys.stderr)
         return 2
     if found_rate < MIN_FOUND:
         print(f"Ripe found {matched} of {len(installed)} installed apps (need {MIN_FOUND:.0%}); discovery is broken", file=sys.stderr)

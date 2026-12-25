@@ -76,6 +76,32 @@ class GraderTests(unittest.TestCase):
     def test_one_more_unknown_at_the_floor_fails(self):
         self.assertEqual(self.at_the_floor(app("App19", "unknown")), 2)
 
+    def test_a_duplicate_never_counts_toward_coverage(self):
+        # 18 of 20 found, plus App0 twice: was graded 19/20 (95%) and passed.
+        apps = [app(n, "current", "1.0") for n in list(self.installed)[:18]] + [app("App0", "current", "1.0")]
+        self.assertEqual(self.grade(self.installed, apps), 2)
+
+    def test_a_duplicate_fails_the_run_even_at_full_coverage(self):
+        # Two copies of one app: which verdict is the right one can't be known, so don't pick one.
+        apps = [app(n, "current", "1.0") for n in self.installed] + [app("App3", "outdated", "1.0")]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = self.grade_visible(self.installed, apps)
+        self.assertEqual(code, 2)
+        self.assertIn("Found more than once", out.getvalue())
+        self.assertIn("20/20 found", out.getvalue())
+
+    def grade_visible(self, installed, apps):
+        """Like `grade`, but leaves stdout alone so a test can read the summary."""
+        with tempfile.TemporaryDirectory() as work:
+            tsv, report = os.path.join(work, "i.tsv"), os.path.join(work, "r.json")
+            with open(tsv, "w", encoding="utf-8") as handle:
+                handle.writelines(f"{n.lower()}\t{n}\t{v}\n" for n, v in installed.items())
+            with open(report, "w", encoding="utf-8") as handle:
+                json.dump({"apps": apps, "ripeVersion": "test"}, handle)
+            with contextlib.redirect_stderr(io.StringIO()):
+                return evaluate.main(tsv, report, str(len(installed)))
+
     def test_coverage_line_never_rounds_up_to_the_floor(self):
         installed = {f"App{i}": "1.0" for i in range(116)}
         apps = [app(f"App{i}", "current", "1.0") for i in range(110)]
