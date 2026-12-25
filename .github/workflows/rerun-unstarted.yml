@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 360  # it waits for each re-run to finish before deciding again
     steps:
       # The default branch's script, never the triggering run's code.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Re-run jobs that got no runner
         env:
           GH_TOKEN: ${{ github.token }}
