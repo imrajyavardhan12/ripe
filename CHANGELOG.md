@@ -15,7 +15,7 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 **Fewer false updates**
 - A version from a third-party Homebrew tap now applies only to the copy of the app that tap installed, read from Homebrew's install receipt. Before, any app with the same file name got the tap's version, so an unrelated app that happened to share the name could show a false update. Found in review.
 **`ripe skip`**
-- Skipping an update from an app's own Sparkle feed now skips that build (`2.0 (100)` in `skips.json`), so a later build of the same version, which the app's updater would offer, shows up again. Skips recorded before stay as they were. Found in review.
+- Skipping an update from an app's own Sparkle feed now skips that build (`2.0 (100)` in `skips.json`, or `2.0 (2.0)` for an app whose build is its version), so a later build of the same version, which the app's updater would offer, shows up again. Skips recorded before stay as they were. Found in review.
 **Fixes**
 - `ripe why`, `pick`, `skip` and `unskip` find an app by a bundle ID that contains or ends in `.app`, like Xcode's `com.apple.dt.Xcode` or LuLu's `com.objective-see.lulu.app`. Found in review.
 **Offline runs**

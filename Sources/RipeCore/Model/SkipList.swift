@@ -68,7 +68,7 @@ public struct SkipList: Sendable, Hashable, Codable {
 
     /// Skips this release: by build when it's compared by build (Sparkle), else by version.
     public mutating func skip(_ app: InstalledApp, release: Release) {
-        if release.comparison == .bundleVersion, let build = release.build, !build.isEmpty, build != release.version {
+        if release.comparison == .bundleVersion, let build = release.build, !build.isEmpty {
             skip(app, version: "\(release.version) (\(build))")
         } else {
             skip(app, version: release.version)
