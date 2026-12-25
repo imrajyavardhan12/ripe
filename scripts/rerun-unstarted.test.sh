@@ -21,14 +21,17 @@ if [ "$1 $2" = "run rerun" ]; then
   jq ".run_attempt += ${BUMP:-1}" "$FIX/run.json" > "$FIX/run.next" && mv "$FIX/run.next" "$FIX/run.json"
   exit 0
 fi
-path=""; filter="."
+path=""; filter="."; event=""
 while [ $# -gt 0 ]; do
   case "$1" in
     repos/*) path="$1" ;;
     -q) filter="$2"; shift ;;
+    -f) case "$2" in event=*) event="${2#event=}" ;; esac; shift ;;
   esac
   shift
 done
+# Like GitHub, `event=` narrows the workflow's runs.
+[ -z "$event" ] || filter=".workflow_runs |= map(select(.event == \"$event\")) | $filter"
 case "$path" in
   */runs/*/jobs*) file=jobs.json ;;
   */check-runs/*/annotations) file="annotations-$(echo "$path" | sed 's#.*/check-runs/\([0-9]*\)/.*#\1#').json" ;;
@@ -54,7 +57,7 @@ concurrency='[{"message": "Canceling since a higher priority waiting request for
 job() { echo "{\"id\": $1, \"name\": \"$2\", \"conclusion\": \"$3\", \"steps\": $(if [ "$4" = 0 ]; then echo '[]'; else echo '[{}]'; fi)}"; }
 
 # case_ <name> <expected output> <expected re-runs, or `fails`> <jobs…>
-# Settings: MODE, ATTEMPT, LATEST (newest run id), AFTER (jobs once re-run), DURING (jobs once the
+# Settings: MODE, ATTEMPT, LATEST (newest run id), NEWER (a newer run's JSON, listed first), AFTER (jobs once re-run), DURING (jobs once the
 # first wait ends), BUMP (attempts a
 # re-run adds; 0 = GitHub never starts it), NO_ANNOTATIONS, NO_LATEST (that API call fails).
 case_() {
@@ -63,8 +66,10 @@ case_() {
   fix="$work/$name"
   mkdir -p "$fix"
   echo "{\"jobs\": [$(IFS=,; echo "$*")]}" > "$fix/jobs.json"
-  echo "{\"run_attempt\": ${ATTEMPT:-1}, \"status\": \"completed\", \"workflow_id\": 42, \"head_branch\": \"main\"}" > "$fix/run.json"
-  [ -n "${NO_LATEST:-}" ] || echo "{\"workflow_runs\": [{\"id\": ${LATEST:-100}}]}" > "$fix/latest.json"
+  this='"event": "push", "head_repository": {"full_name": "o/r"}'
+  echo "{\"run_attempt\": ${ATTEMPT:-1}, \"status\": \"completed\", \"workflow_id\": 42, \"head_branch\": \"main\", $this}" > "$fix/run.json"
+  [ -n "${NO_LATEST:-}" ] ||
+    echo "{\"workflow_runs\": [${NEWER:+$NEWER, }{\"id\": ${LATEST:-100}, $this}]}" > "$fix/latest.json"
   [ -n "${NO_ANNOTATIONS:-}" ] || echo "$unstarted" > "$fix/annotations-1.json"
   echo "$concurrency" > "$fix/annotations-2.json"
   echo '[]' > "$fix/annotations-3.json"
@@ -76,7 +81,7 @@ case_() {
   count=0
   [ ! -f "$fix/reruns" ] || count="$(wc -l < "$fix/reruns" | tr -d ' ')"
   # `VAR=x case_ …` keeps VAR set afterwards in POSIX shells: clear the settings for the next case.
-  unset MODE ATTEMPT LATEST AFTER DURING NO_ANNOTATIONS NO_LATEST BUMP
+  unset MODE ATTEMPT LATEST NEWER AFTER DURING NO_ANNOTATIONS NO_LATEST BUMP
   if [ "$reruns" = fails ]; then
     [ "$status" -ne 0 ] && return 0
     echo "FAIL $name: expected a non-zero exit, got: $output"
@@ -99,6 +104,14 @@ MODE=--dry-run case_ person-cancel-beside-unstarted 'job "accuracy (macos-26)" e
 MODE=--dry-run case_ concurrency-cancel 'job "test" ended cancelled' 0 "$(job 2 test cancelled 0)"
 MODE=--dry-run case_ all-passed "no job was left without a runner" 0 "$(job 5 test success 11)"
 MODE=--dry-run LATEST=101 case_ superseded "a newer run supersedes it" 0 "$ok_build"
+# Runs that only share the branch name (a fork's `main`, a pull request beside a push) aren't newer
+# versions of this run: CI's concurrency group keeps them apart, so they don't supersede it.
+MODE=--dry-run NEWER='{"id": 101, "event": "pull_request", "head_repository": {"full_name": "fork/r"}}' \
+  case_ fork-with-same-branch-name "would re-run 1 job(s)" 0 "$ok_build"
+MODE=--dry-run NEWER='{"id": 101, "event": "pull_request", "head_repository": {"full_name": "o/r"}}' \
+  case_ other-event-same-branch "would re-run 1 job(s)" 0 "$ok_build"
+MODE=--dry-run NEWER='{"id": 101, "event": "push", "head_repository": {"full_name": "o/r"}}' \
+  case_ newer-push-same-repo "a newer run supersedes it" 0 "$ok_build"
 MODE=--dry-run ATTEMPT=5 case_ attempts-used-up "attempt 5 of 5; giving up" 0 "$ok_build"
 AFTER="$(job 1 build success 9)" case_ retries-until-a-runner-comes "no job was left without a runner" 1 "$ok_build"
 AFTER="$ok_build" case_ stops-after-max-attempts "attempt 5 of 5; giving up" 4 "$ok_build"

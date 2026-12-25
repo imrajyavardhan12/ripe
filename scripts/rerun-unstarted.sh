@@ -55,13 +55,18 @@ EOF
   [ "$unstarted" -gt 0 ] || blocker="no job was left without a runner"
 }
 
-# Sets `latest`: the newest run of this workflow on this run's branch. A statement, not a
+# Sets `latest`: the newest run of this workflow for the same branch of the same repository, started
+# the same way (push or pull request). A fork's `main`, or a pull request beside a push, only shares
+# the branch name: CI's concurrency group keeps those apart, so they don't supersede this run. If
+# none of the newest 50 match, `latest` is "null" and the run is left alone. A statement, not a
 # condition, so a failed API call stops the script instead of reading as "superseded".
 find_latest() {
   workflow="$(gh api "repos/$repo/actions/runs/$run" -q .workflow_id)"
   branch="$(gh api "repos/$repo/actions/runs/$run" -q .head_branch)"
-  latest="$(gh api -X GET "repos/$repo/actions/workflows/$workflow/runs" -f branch="$branch" -f per_page=1 \
-    -q '.workflow_runs[0].id')"
+  event="$(gh api "repos/$repo/actions/runs/$run" -q .event)"
+  head_repo="$(gh api "repos/$repo/actions/runs/$run" -q .head_repository.full_name)"
+  latest="$(gh api -X GET "repos/$repo/actions/workflows/$workflow/runs" -f branch="$branch" -f event="$event" \
+    -f per_page=50 -q "[.workflow_runs[] | select(.head_repository.full_name == \"$head_repo\")][0].id")"
 }
 
 [ "$mode" != "--dry-run" ] || delay=0
