@@ -6,35 +6,47 @@ public struct StaleData: Sendable, Hashable {
     public var since: Date
     /// The servers that couldn't be reached, sorted.
     public var hosts: [String]
+    /// The servers that answered, but with an error (a feed that now returns 404 or 503, an
+    /// oversized body), and the error: they're up, so this isn't "offline", but the answer stays
+    /// frozen until they recover. A server in `hosts` that also answered is listed here only.
+    public var errors: [String: HTTPError]
     /// The Mac reported no internet connection and no server answered: running again online will fix
     /// it. A timeout or a refused connection with nothing else answering (every other answer came
     /// from a fresh saved copy) could be one dead host, so it's named instead.
     public var offline: Bool
 
-    public init(since: Date, hosts: [String], offline: Bool) {
+    public init(since: Date, hosts: [String], errors: [String: HTTPError] = [:], offline: Bool) {
         self.since = since
         self.hosts = hosts
+        self.errors = errors
         self.offline = offline
     }
 }
 
-/// Collects `StaleData` during one run. Every copy served because its server couldn't be reached
-/// counts, even when other servers answered: a blocked or dead feed host must not freeze an app's
-/// answer silently. A server that answered with an error (a feed that now returns 404) isn't
-/// "unreachable"; its old copy is still served, as before, without a note.
+/// Collects `StaleData` during one run. Every expired copy served because a refresh failed counts,
+/// even when other servers answered: a blocked, dead or broken feed must not freeze an app's answer
+/// silently. A server that answered with an error (a feed that now returns 404) is up, so it's
+/// reported with its error, never as "offline".
 actor StaleCopies {
     private var oldestByHost: [String: Date] = [:]
+    private var errors: [String: HTTPError] = [:]
     private var reachedAServer = false
     private var sawNoConnection = false
 
     var summary: StaleData? {
         guard let since = oldestByHost.values.min() else { return nil }
-        return StaleData(since: since, hosts: oldestByHost.keys.sorted(), offline: sawNoConnection && !reachedAServer)
+        return StaleData(
+            since: since, hosts: oldestByHost.keys.filter { errors[$0] == nil }.sorted(), errors: errors,
+            offline: sawNoConnection && !reachedAServer)
     }
 
     func record(_ fetchedAt: Date, host: String, error: HTTPError) {
         oldestByHost[host] = min(oldestByHost[host] ?? fetchedAt, fetchedAt)
         if error == .offline { sawNoConnection = true }
+        if !error.isUnreachable {
+            errors[host] = errors[host] ?? error
+            reachedAServer = true
+        }
     }
 
     func reached() {
@@ -57,14 +69,10 @@ actor StaleCopies {
             switch response.cache {
             case .network, .revalidated: await copies.reached()
             case .stale:
-                switch response.refreshError {
-                case .status?: await copies.reached()
-                case let error? where error.isUnreachable:
-                    if let fetchedAt = response.fetchedAt {
-                        await copies.record(
-                            fetchedAt, host: request.url.host() ?? request.url.absoluteString, error: error)
-                    }
-                default: break  // a refused redirect or oversized body: neither reached nor offline
+                if let error = response.refreshError, let fetchedAt = response.fetchedAt {
+                    await copies.record(fetchedAt, host: request.url.host() ?? request.url.absoluteString, error: error)
+                } else if let error = response.refreshError, !error.isUnreachable {
+                    await copies.reached()
                 }
             case .fresh: break
             }
