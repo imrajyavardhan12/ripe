@@ -82,14 +82,23 @@ class GraderTests(unittest.TestCase):
         self.assertEqual(self.grade(self.installed, apps), 2)
 
     def test_a_duplicate_fails_the_run_even_at_full_coverage(self):
-        # Two copies of one app: which verdict is the right one can't be known, so don't pick one.
-        apps = [app(n, "current", "1.0") for n in self.installed] + [app("App3", "outdated", "1.0")]
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = self.grade_visible(self.installed, apps)
-        self.assertEqual(code, 2)
-        self.assertIn("Found more than once", out.getvalue())
-        self.assertIn("20/20 found", out.getvalue())
+        # Two copies of one app: which verdict is right can't be known, so neither is graded, and
+        # the summary doesn't depend on which copy the report lists first.
+        others = [app(n, "current", "1.0") for n in self.installed if n != "App3"]
+        copies = [app("App3", "current", "1.0"), app("App3", "outdated", "1.0")]
+        summaries = []
+        for pair in (copies, copies[::-1]):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = self.grade_visible(self.installed, others[:3] + pair + others[3:])
+            self.assertEqual(code, 2)
+            summary = out.getvalue()
+            self.assertIn("20/20 found", summary)
+            self.assertIn("- **0 false positives**", summary)
+            self.assertIn("- 19 current", summary)
+            self.assertEqual(summary.count("Found more than once (can't be graded): App3\n"), 1)
+            summaries.append((summary, [line for line in err.getvalue().splitlines() if "precision" in line]))
+        self.assertEqual(summaries[0], summaries[1])
 
     def grade_visible(self, installed, apps):
         """Like `grade`, but leaves stdout alone so a test can read the summary."""
@@ -99,8 +108,7 @@ class GraderTests(unittest.TestCase):
                 handle.writelines(f"{n.lower()}\t{n}\t{v}\n" for n, v in installed.items())
             with open(report, "w", encoding="utf-8") as handle:
                 json.dump({"apps": apps, "ripeVersion": "test"}, handle)
-            with contextlib.redirect_stderr(io.StringIO()):
-                return evaluate.main(tsv, report, str(len(installed)))
+            return evaluate.main(tsv, report, str(len(installed)))
 
     def test_coverage_line_never_rounds_up_to_the_floor(self):
         installed = {f"App{i}": "1.0" for i in range(116)}
