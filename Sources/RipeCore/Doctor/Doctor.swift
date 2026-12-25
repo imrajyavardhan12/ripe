@@ -194,7 +194,9 @@ public struct Doctor: Sendable {
             do {
                 let response = try await context.http.get(
                     HTTPRequest(url: url, maxBytes: 5_000_000, cacheTTL: 6 * 3600, timeout: 3))
-                (data, origin) = (response.body, response.cache == .stale ? "cached copy (offline)" : url.host() ?? "")
+                (data, origin) = (
+                    response.body, response.cache == .stale ? "cached copy (\(Self.why(response)))" : url.host() ?? ""
+                )
             } catch {
                 return DoctorCheck(
                     "orchard", .warning, "unreachable: \(error)",
@@ -210,15 +212,30 @@ public struct Doctor: Sendable {
             "orchard", origin.hasPrefix("cached") ? .warning : .ok, "\(catalog.count) entries from \(origin)")
     }
 
+    /// Why an expired cached copy was served: the refresh error ("HTTP 503", "no internet connection").
+    private static func why(_ response: HTTPResponse) -> String {
+        response.refreshError?.description ?? "couldn't refresh"
+    }
+
     private func reach(
         _ name: String, _ request: HTTPRequest, describe: (HTTPResponse) -> String
     ) async -> DoctorCheck {
         do {
             let response = try await context.http.get(request)
             if response.cache == .stale {
-                return DoctorCheck(
-                    name, .warning, "unreachable; using the cached copy",
-                    hint: "Results may be out of date until the network is back.")
+                let reason = Self.why(response)
+                let laterRefresh = "Results may be out of date until a refresh succeeds."
+                switch response.refreshError {
+                case .status?:
+                    return DoctorCheck(name, .warning, "answered \(reason); using the cached copy", hint: laterRefresh)
+                case let error? where error.isUnreachable:
+                    return DoctorCheck(
+                        name, .warning, "unreachable (\(reason)); using the cached copy",
+                        hint: "Results may be out of date until the server can be reached again.")
+                default:
+                    return DoctorCheck(
+                        name, .warning, "refresh failed (\(reason)); using the cached copy", hint: laterRefresh)
+                }
             }
             return DoctorCheck(name, .ok, describe(response))
         } catch {

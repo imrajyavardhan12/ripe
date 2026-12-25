@@ -4,10 +4,13 @@ import Testing
 @testable import RipeCore
 
 struct DoctorTests {
-    /// Answers every request from the cache as if the network were down.
+    /// Answers every request from an expired cached copy because the refresh failed with `error`.
     struct StaleHTTPClient: HTTPClient {
+        var error: HTTPError = .offline
         func get(_ request: HTTPRequest) async throws -> HTTPResponse {
-            HTTPResponse(url: request.url, status: 200, body: Data(CatalogTests.catalogJSON.utf8), cache: .stale)
+            HTTPResponse(
+                url: request.url, status: 200, body: Data(CatalogTests.catalogJSON.utf8), cache: .stale,
+                fetchedAt: Date(), refreshError: error)
         }
     }
 
@@ -78,8 +81,30 @@ struct DoctorTests {
         defer { setup.fixture.remove() }
         let checks = await setup.doctor(http: StaleHTTPClient(), catalog: CatalogLoader.defaultURL).run()
         #expect(try check(checks, "Homebrew data").status == .warning)
-        #expect(try check(checks, "orchard").detail == "4 entries from cached copy (offline)")
+        #expect(
+            try check(checks, "Homebrew data").detail == "unreachable (no internet connection); using the cached copy")
+        #expect(try check(checks, "orchard").detail == "4 entries from cached copy (no internet connection)")
         #expect(try check(checks, "orchard").status == .warning)
+    }
+
+    /// A server that answers with an error isn't "offline": doctor says what it answered.
+    @Test func aServerErrorWithCacheIsNamed() async throws {
+        let setup = try Setup()
+        defer { setup.fixture.remove() }
+        let checks = await setup.doctor(http: StaleHTTPClient(error: .status(503)), catalog: CatalogLoader.defaultURL)
+            .run()
+        let homebrew = try check(checks, "Homebrew data")
+        #expect(homebrew.status == .warning)
+        #expect(homebrew.detail == "answered HTTP 503; using the cached copy")
+        #expect(homebrew.hint == "Results may be out of date until a refresh succeeds.", "a 503 isn't a refusal")
+        #expect(try check(checks, "orchard").detail == "4 entries from cached copy (HTTP 503)")
+        let timedOut = await setup.doctor(http: StaleHTTPClient(error: .timedOut)).run()
+        #expect(try check(timedOut, "App Store").detail == "unreachable (timed out); using the cached copy")
+        // Not every failed refresh means the server is unreachable.
+        let tooLarge = await setup.doctor(http: StaleHTTPClient(error: .tooLarge(limit: 5_000_000))).run()
+        #expect(
+            try check(tooLarge, "App Store").detail
+                == "refresh failed (response larger than 5 MB); using the cached copy")
     }
 
     @Test func reportsBrokenSkipsAndInterruptedUpdates() async throws {
