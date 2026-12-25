@@ -9,3 +9,4 @@ DerivedData/
 
 # Personal Claude Code instructions (see CLAUDE.md for the shared ones)
 /CLAUDE.local.md
+__pycache__/
