@@ -618,19 +618,23 @@ struct InstallerTests {
     }
 
     /// The plan was made from the version installed then. If the app updated itself since, the
-    /// download may now be older: stop, leave the app as it is, and reopen it if Ripe quit it.
-    @Test(arguments: ["updated while downloading", "updated while not running", "updated on quit", "removed on quit"])
+    /// download may now be older: stop, leave the app as it is, and reopen it if Ripe quit it,
+    /// but only if it's still the same app: a different bundle at that path is never launched.
+    @Test(arguments: [
+        "updated while downloading", "updated while not running", "updated on quit", "removed on quit",
+        "replaced by another app on quit",
+    ])
     func refusesWhenTheAppChangedSinceThePlan(_ scenario: String) async throws {
         let setup = try await Setup()
         defer { setup.sandbox.remove() }
         let url = setup.installed.url
-        let selfUpdate: @Sendable () -> Void = {
-            let info: [String: Any] = [
-                "CFBundleIdentifier": "dev.example.tool", "CFBundleShortVersionString": "3.0",
-            ]
+        let write: @Sendable (String) -> Void = { bundleID in
+            let info: [String: Any] = ["CFBundleIdentifier": bundleID, "CFBundleShortVersionString": "3.0"]
             let data = try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             try? data?.write(to: url.appending(path: "Contents/Info.plist"))
         }
+        // Bundle IDs compare case-insensitively, as everywhere else.
+        let selfUpdate: @Sendable () -> Void = { write("Dev.Example.Tool") }
         let apps: FakeApps
         switch scenario {
         case "updated while downloading":
@@ -640,6 +644,7 @@ struct InstallerTests {
             selfUpdate()
             apps = FakeApps(running: false)
         case "updated on quit": apps = FakeApps(running: true, onQuit: selfUpdate)
+        case "replaced by another app on quit": apps = FakeApps(running: true, onQuit: { write("com.example.other") })
         default: apps = FakeApps(running: true, onQuit: { try? FileManager.default.removeItem(at: url) })
         }
 
@@ -656,6 +661,8 @@ struct InstallerTests {
         case "updated on quit":
             #expect(setup.installedVersion == "3.0")
             #expect(await apps.launched == [url], "Ripe quit it, so Ripe reopens it")
+        case "replaced by another app on quit":
+            #expect(await apps.launched == [], "not the app Ripe quit")
         case "updated while not running":
             #expect(setup.installedVersion == "3.0")
             #expect(await !apps.running, "a closed app stays closed")

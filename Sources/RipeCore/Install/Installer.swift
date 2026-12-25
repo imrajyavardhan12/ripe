@@ -219,8 +219,9 @@ public struct Installer: Sendable {
             progress("replacing (old version → Trash)")
             trashed = try replacer.replace(app.url, with: newApp)
         } catch {
-            // Ripe quit the app; whatever stopped the update, reopen what's there.
-            if wasRunning, FileManager.default.fileExists(atPath: app.url.path) {
+            // Ripe quit the app; whatever stopped the update, reopen it, but only if what's there is
+            // still that app (same bundle ID, any version): a different bundle is never launched.
+            if wasRunning, BundleInfo(url: app.url)?.bundleID.lowercased() == app.bundleID.lowercased() {
                 await environment.apps.launch(app.url)
             }
             throw error
