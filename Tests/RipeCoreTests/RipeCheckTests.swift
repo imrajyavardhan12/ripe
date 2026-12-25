@@ -51,11 +51,18 @@ struct RipeCheckTests {
         struct OfflineHTTP: HTTPClient {
             let fetchedAt: [String: Date]
             func get(_ request: HTTPRequest) async throws -> HTTPResponse {
-                if request.url.host() == "up.example" {
-                    return HTTPResponse(url: request.url, status: 200, body: Data())
+                switch request.url.host() {
+                case "up.example": return HTTPResponse(url: request.url, status: 200, body: Data())
+                case "saved.example": return HTTPResponse(url: request.url, status: 200, body: Data(), cache: .fresh)
+                default: break
                 }
                 guard let date = fetchedAt[request.url.absoluteString] else { throw HTTPError.offline }
-                let error: HTTPError = request.url.host() == "gone.example" ? .status(404) : .offline
+                let error: HTTPError =
+                    switch request.url.host() {
+                    case "gone.example": .status(404)
+                    case "slow.example": .timedOut
+                    default: .offline
+                    }
                 return HTTPResponse(
                     url: request.url, status: 200, body: Data(), cache: .stale, fetchedAt: date, refreshError: error)
             }
@@ -78,7 +85,7 @@ struct RipeCheckTests {
         let old = Date(timeIntervalSince1970: 1_700_000_000)
         let http = OfflineHTTP(fetchedAt: [
             "https://a.example/1": old.addingTimeInterval(3600), "https://a.example/2": old,
-            "https://gone.example/feed": old.addingTimeInterval(-86400),
+            "https://gone.example/feed": old.addingTimeInterval(-86400), "https://slow.example/feed": old,
         ])
         func run(_ urls: [String]) async -> Report {
             await Ripe.check(
@@ -96,6 +103,11 @@ struct RipeCheckTests {
             await run(["https://up.example/feed", "https://a.example/2"]).staleData
                 == StaleData(since: old, hosts: ["a.example"], offline: false))
         #expect(await run(["https://gone.example/feed", "https://a.example/2"]).staleData?.offline == false)
+        // One dead host while everything else comes from fresh saved copies: no server answered, but
+        // the Mac isn't offline, so the host is named rather than told to "run again when online".
+        #expect(
+            await run(["https://saved.example/feed", "https://slow.example/feed"]).staleData
+                == StaleData(since: old, hosts: ["slow.example"], offline: false))
     }
 
     @Test func slowSourceIsCutOffAtTheDeadline() async throws {

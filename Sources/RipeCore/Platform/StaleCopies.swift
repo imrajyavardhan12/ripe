@@ -6,7 +6,9 @@ public struct StaleData: Sendable, Hashable {
     public var since: Date
     /// The servers that couldn't be reached, sorted.
     public var hosts: [String]
-    /// No server answered at all: the Mac is offline, and running again online will fix it.
+    /// The Mac reported no internet connection and no server answered: running again online will fix
+    /// it. A timeout or a refused connection with nothing else answering (every other answer came
+    /// from a fresh saved copy) could be one dead host, so it's named instead.
     public var offline: Bool
 
     public init(since: Date, hosts: [String], offline: Bool) {
@@ -23,14 +25,16 @@ public struct StaleData: Sendable, Hashable {
 actor StaleCopies {
     private var oldestByHost: [String: Date] = [:]
     private var reachedAServer = false
+    private var sawNoConnection = false
 
     var summary: StaleData? {
         guard let since = oldestByHost.values.min() else { return nil }
-        return StaleData(since: since, hosts: oldestByHost.keys.sorted(), offline: !reachedAServer)
+        return StaleData(since: since, hosts: oldestByHost.keys.sorted(), offline: sawNoConnection && !reachedAServer)
     }
 
-    func record(_ fetchedAt: Date, host: String) {
+    func record(_ fetchedAt: Date, host: String, error: HTTPError) {
         oldestByHost[host] = min(oldestByHost[host] ?? fetchedAt, fetchedAt)
+        if error == .offline { sawNoConnection = true }
     }
 
     func reached() {
@@ -57,7 +61,8 @@ actor StaleCopies {
                 case .status?: await copies.reached()
                 case let error? where error.isUnreachable:
                     if let fetchedAt = response.fetchedAt {
-                        await copies.record(fetchedAt, host: request.url.host() ?? request.url.absoluteString)
+                        await copies.record(
+                            fetchedAt, host: request.url.host() ?? request.url.absoluteString, error: error)
                     }
                 default: break  // a refused redirect or oversized body: neither reached nor offline
                 }
