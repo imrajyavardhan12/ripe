@@ -4,6 +4,8 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-27
+
 **Fewer false updates**
 - A version from a third-party Homebrew tap now applies only to the copy of the app that tap installed, read from Homebrew's install receipt. Before, any app with the same file name got the tap's version, so an unrelated app that happened to share the name could show a false update. Found in review.
 
