@@ -2,6 +2,10 @@
 
 Ripe's headline metric is its false-positive rate: how often it claims an update that isn't real. It's measured two ways: the [Accuracy workflow](../.github/workflows/accuracy.yml) installs the latest version of popular apps on clean Macs every week and fails on any reported update, and each release gets a run on a real, everyday Mac. Notable runs are recorded here, newest first. When a verdict is wrong, the fix lands with a test built from the real case.
 
+## 2026-12-27 · maintainer's Mac (macOS 27, Apple silicon) · 0.6.0-dev, before 0.5.1
+
+35 apps: 15 ripe, 13 up to date, 7 unknown. Each update checked against its evidence before tagging 0.5.1: no false positives. The ten Homebrew answers equal the casks' current versions (AeroSpace 0.23.0-Beta, Claude 20.3155.1, Cryptomator 1.20.0, KeePassXC 2.8.0, LM Studio 0.4.32, LuLu 4.6.0, Obsidian 1.16.2, OnionShare 2.7.3, Postman 12.42.3, Proton Pass 1.46.0); Flux 42.5, Hopper 6.7.0-demo and OBS 33.0.3 come from each app's Sparkle feed and agree with Homebrew; Dropover 5.4.2 and Xcode 27.3 from the App Store. Updating AeroSpace found #24: `ripe pick` hung when Homebrew 7 asked to confirm.
+
 ## 2026-11-30 to 2026-12-21 · Accuracy and Pick workflows · 0.5.0-dev
 
 **1 false positive, on all three machines (extended list, 2026-12-16):** Emacs. Homebrew's `emacs-app` is `31.1-1` (emacsformacosx's build revision) and the bundle says `31.1`; the revision rule only applied after three or more parts, so it read as 31.1.1. It now applies after any dotted version (`VersionTests`, emacs-app and receipts rows). 12 casks have that shape (`31.1-1`, `1.18-818`, `90.0-82050`…). To review, not graded: Fork (its feed says 2.72.0, Homebrew still 2.70.2) and superwhisper (feed 3.8.0; Homebrew has since moved to 3.9.1, so a real update). DBX passed. The other failures were GitHub never assigning an arm64 runner (Accuracy 2026-11-30, 12-14, 12-21; Pick 2026-12-07, 12-21): jobs cancelled after 15 minutes in the queue with no steps, while the Intel jobs of the same runs passed. Clean: Accuracy 2026-11-29 (extended, dispatched) and 12-07; Pick 2026-11-30 and 12-15.
