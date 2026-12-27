@@ -4,25 +4,26 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 
 ## [Unreleased]
 
-**Disk images**
-- When macOS's disk image service is briefly busy ("Resource temporarily unavailable"), `ripe pick` now tries to open the download's disk image up to four times instead of failing the update. Any other failure, like a license prompt, still stops at once. Found on CI runners.
+**Fewer false updates**
+- A version from a third-party Homebrew tap now applies only to the copy of the app that tap installed, read from Homebrew's install receipt. Before, any app with the same file name got the tap's version, so an unrelated app that happened to share the name could show a false update. Found in review.
 
 **`ripe pick`**
 - `ripe pick` no longer hangs when `brew` asks a question. Homebrew 7 asks "Do you want to proceed? [y/n]" when an upgrade involves more than the named cask, and a cask's installer can ask for your password; Ripe started `brew` where it couldn't read the terminal, so macOS paused it and `ripe pick` waited forever. `brew` and `mas` now run in the foreground like any command you type, so they can ask, and Ctrl-C stops them. Found updating AeroSpace.
-- `ripe pick --dry-run` no longer recovers interrupted updates (it moved apps back from the Trash or finished a swap, though a dry run should change nothing). It now only lists them; the next real `ripe pick` recovers them, as before.
-- If an update can't move the new version into place and can't put the old one back either, the verified new copy is now kept next to the app instead of deleted, so the next `ripe pick` can finish with it even if the Trash was emptied. Recovery that can't put an app back keeps its record for the next try; if something other than the app now sits where the app goes, it changes nothing and says where both copies are.
 - An app that updated itself after Ripe made its plan (while Ripe was downloading, or as the app quit) is no longer replaced. The download could be older than what the app just installed. Ripe now checks the app on disk before quitting it and again right before swapping, and stops with nothing changed. Found in review.
 - When an update stops after Ripe has quit the app (for example, the old version can't be moved to the Trash), the app is reopened. Before, it stayed closed. Only that app is reopened: if a different app now sits at its path, Ripe launches nothing.
-**Fewer false updates**
-- A version from a third-party Homebrew tap now applies only to the copy of the app that tap installed, read from Homebrew's install receipt. Before, any app with the same file name got the tap's version, so an unrelated app that happened to share the name could show a false update. Found in review.
+- If an update can't move the new version into place and can't put the old one back either, the verified new copy is now kept next to the app instead of deleted, so the next `ripe pick` can finish with it even if the Trash was emptied. Recovery that can't put an app back keeps its record for the next try; if something other than the app now sits where the app goes, it changes nothing and says where both copies are.
+- `ripe pick --dry-run` no longer recovers interrupted updates (it moved apps back from the Trash or finished a swap, though a dry run should change nothing). It now only lists them; the next real `ripe pick` recovers them, as before.
+- When macOS's disk image service is briefly busy ("Resource temporarily unavailable"), `ripe pick` now tries to open the download's disk image up to four times instead of failing the update. Any other failure, like a license prompt, still stops at once. Found on CI runners.
+
 **`ripe skip`**
 - Skipping an update from an app's own Sparkle feed now skips that build (`2.0 (100)` in `skips.json`, or `2.0 (2.0)` for an app whose build is its version), so a later build of the same version, which the app's updater would offer, shows up again. Skips recorded before stay as they were. Found in review.
+
+**Saved data**
+- When Ripe answers from its saved copy of a server's data because the server couldn't be reached or answered with an error, `ripe`, `ripe --all`, `ripe why` and `ripe pick` now say how old the saved data is (the oldest copy, when it comes from several servers): "Offline: answers come from data saved 3 days ago…" when the Mac has no internet connection, "Couldn't reach example.com, so answers from there come from data saved 3 days ago…" when only some servers couldn't, and "example.com answered HTTP 503, so…" when a server is up but answers with an error (a feed that now returns 404 can otherwise freeze an app's answer for good). Before, those answers looked fresh. Found in review.
+- `ripe doctor` now says why it used a saved copy: "unreachable (timed out)", "unreachable (no internet connection)", "answered HTTP 503" or "refresh failed (…)". Before, it called a saved copy of the catalog "offline" and the other saved copies "unreachable", even when the server was up and answering with an error.
+
 **Fixes**
 - `ripe why`, `pick`, `skip` and `unskip` find an app by a bundle ID that contains or ends in `.app`, like Xcode's `com.apple.dt.Xcode` or LuLu's `com.objective-see.lulu.app`. Found in review.
-**Offline runs**
-- When a server can't be reached and Ripe answers from its saved copy instead, `ripe`, `ripe --all`, `ripe why` and `ripe pick` now say how old that copy is: "Offline: answers come from data saved 3 days ago…" when the Mac has no internet connection, or "Couldn't reach example.com, so answers from there come from data saved 3 days ago…" when only some servers couldn't. Before, those answers looked fresh. Old data can only miss an update, never invent one. Found in review.
-- `ripe doctor` now says why it used a saved copy: "unreachable (timed out)", "unreachable (no internet connection)", "answered HTTP 503" or "refresh failed (…)". Before, it called every saved copy "offline", even when the server was up and answering with an error.
-- When a server can't be reached and Ripe answers from its saved copy instead, `ripe`, `ripe --all`, `ripe why` and `ripe pick` now say how old that copy is: "Offline: answers come from data saved 3 days ago…" when the Mac has no internet connection, "Couldn't reach example.com, so answers from there come from data saved 3 days ago…" when only some servers couldn't, and "example.com answered HTTP 503, so…" when a server is up but answers with an error (a feed that now returns 404 can otherwise freeze an app's answer for good). Before, those answers looked fresh. Old data can only miss an update, never invent one. Found in review.
 
 ## [0.5.0] - 2026-12-24
 
