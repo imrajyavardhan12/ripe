@@ -24,6 +24,16 @@ struct ProcessRunnerTests {
         #expect(try await interactive(#"test ! -e "/dev/fd/$1""#, descriptor) == 0)
     }
 
+    @Test(arguments: [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO])
+    func aStreamRipeWasStartedWithoutBecomesDevNull(_ missing: Int32) async throws {
+        // A script that runs `ripe pick --yes <&-` must still work: inheriting a closed
+        // descriptor makes posix_spawn fail with EBADF before the program starts.
+        let status = try await LiveProcessRunner.runInForeground(
+            shell, ["-c", #"test "/dev/fd/$1" -ef /dev/null"#, "sh", String(missing)],
+            isOpen: { $0 != missing })
+        #expect(status == 0)
+    }
+
     @Test func anInteractiveProgramsExitStatusIsReturned() async throws {
         #expect(try await interactive("exit 0") == 0)
         #expect(try await interactive("exit 3") == 3)

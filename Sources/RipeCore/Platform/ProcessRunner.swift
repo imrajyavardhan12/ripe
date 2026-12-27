@@ -70,10 +70,18 @@ public struct LiveProcessRunner: ProcessRunner {
     /// Runs a program in Ripe's own process group, which is the terminal's foreground group, the
     /// way a shell would. `Process` puts every child in a new group, so a child that reads the
     /// terminal (brew's "Do you want to proceed? [y/n]", a sudo password prompt) is stopped by
-    /// SIGTTIN and never returns. Only the standard streams are passed on.
-    private static func runInForeground(_ executable: URL, _ arguments: [String]) async throws -> Int32 {
+    /// SIGTTIN and never returns. Only the standard streams are passed on; one Ripe was started
+    /// without is replaced by /dev/null, as `Process` does. `isOpen` is replaceable for tests.
+    static func runInForeground(
+        _ executable: URL, _ arguments: [String],
+        isOpen: (Int32) -> Bool = { fcntl($0, F_GETFD) != -1 }
+    ) async throws -> Int32 {
+        func check(_ code: Int32) throws {
+            guard code == 0 else { throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+        }
+
         var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
+        try check(posix_spawnattr_init(&attributes))
         defer { posix_spawnattr_destroy(&attributes) }
         // Ripe's tasks run on threads that block signals, and a child inherits that mask: without
         // a reset, Ctrl-C couldn't stop it. Unblock and restore the default action for every signal.
@@ -81,25 +89,32 @@ public struct LiveProcessRunner: ProcessRunner {
         sigemptyset(&none)
         var all = sigset_t()
         sigfillset(&all)
-        posix_spawnattr_setsigmask(&attributes, &none)
-        posix_spawnattr_setsigdefault(&attributes, &all)
-        posix_spawnattr_setflags(
-            &attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+        try check(posix_spawnattr_setsigmask(&attributes, &none))
+        try check(posix_spawnattr_setsigdefault(&attributes, &all))
+        try check(
+            posix_spawnattr_setflags(
+                &attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF)))
 
         var actions: posix_spawn_file_actions_t?
-        posix_spawn_file_actions_init(&actions)
+        try check(posix_spawn_file_actions_init(&actions))
         defer { posix_spawn_file_actions_destroy(&actions) }
         for descriptor: Int32 in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] {
-            posix_spawn_file_actions_addinherit_np(&actions, descriptor)
+            if isOpen(descriptor) {
+                try check(posix_spawn_file_actions_addinherit_np(&actions, descriptor))
+            } else {
+                let mode = descriptor == STDIN_FILENO ? O_RDONLY : O_WRONLY
+                try check(posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", mode, 0))
+            }
         }
 
+        // An argument that failed to copy would end argv early and drop the arguments after it
+        // (`brew upgrade --cask` without the cask), so any failure stops here.
         let argv = ([executable.path] + arguments).map { strdup($0) }
         defer { for argument in argv { free(argument) } }
+        guard !argv.contains(nil) else { throw POSIXError(.ENOMEM) }
+
         var pid: pid_t = 0
-        let spawned = posix_spawn(&pid, executable.path, &actions, &attributes, argv + [nil], environ)
-        guard spawned == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: spawned) ?? .EIO)
-        }
+        try check(posix_spawn(&pid, executable.path, &actions, &attributes, argv + [nil], environ))
         let child = pid
         return await withCheckedContinuation { continuation in
             Thread.detachNewThread {
