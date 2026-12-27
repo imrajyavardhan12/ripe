@@ -12,8 +12,8 @@ public struct ProcessResult: Sendable, Hashable {
 /// array handed straight to the executable, never a shell string, so nothing from a feed or
 /// catalog can be interpreted by a shell.
 public protocol ProcessRunner: Sendable {
-    /// `interactive` lets the program use the terminal directly (so `brew` shows its progress)
-    /// instead of capturing its output.
+    /// `interactive` lets the program use the terminal directly (so `brew` shows its progress and
+    /// can ask a question) instead of capturing its output.
     func run(_ executable: URL, _ arguments: [String], interactive: Bool) async throws -> ProcessResult
 }
 
@@ -27,20 +27,22 @@ public struct LiveProcessRunner: ProcessRunner {
     public init() {}
 
     public func run(_ executable: URL, _ arguments: [String], interactive: Bool) async throws -> ProcessResult {
+        if interactive {
+            let status = try await Self.runInForeground(executable, arguments)
+            return ProcessResult(status: status, output: "", errorOutput: "")
+        }
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         let output = Pipe()
         let errorOutput = Pipe()
-        if !interactive {
-            process.standardOutput = output
-            process.standardError = errorOutput
-            process.standardInput = FileHandle.nullDevice
-        }
+        process.standardOutput = output
+        process.standardError = errorOutput
+        process.standardInput = FileHandle.nullDevice
         // Read pipes concurrently with the process so a chatty program can't fill the pipe
         // buffer and deadlock waiting for us.
-        async let outputData = interactive ? Data() : Self.readToEnd(output)
-        async let errorData = interactive ? Data() : Self.readToEnd(errorOutput)
+        async let outputData = Self.readToEnd(output)
+        async let errorData = Self.readToEnd(errorOutput)
 
         let status: Int32 = try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
@@ -63,6 +65,57 @@ public struct LiveProcessRunner: ProcessRunner {
 
     private static func readToEnd(_ pipe: Pipe) async -> Data {
         await Task.detached { (try? pipe.fileHandleForReading.readToEnd()) ?? Data() }.value
+    }
+
+    /// Runs a program in Ripe's own process group, which is the terminal's foreground group, the
+    /// way a shell would. `Process` puts every child in a new group, so a child that reads the
+    /// terminal (brew's "Do you want to proceed? [y/n]", a sudo password prompt) is stopped by
+    /// SIGTTIN and never returns. Only the standard streams are passed on.
+    private static func runInForeground(_ executable: URL, _ arguments: [String]) async throws -> Int32 {
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        // Ripe's tasks run on threads that block signals, and a child inherits that mask: without
+        // a reset, Ctrl-C couldn't stop it. Unblock and restore the default action for every signal.
+        var none = sigset_t()
+        sigemptyset(&none)
+        var all = sigset_t()
+        sigfillset(&all)
+        posix_spawnattr_setsigmask(&attributes, &none)
+        posix_spawnattr_setsigdefault(&attributes, &all)
+        posix_spawnattr_setflags(
+            &attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        for descriptor: Int32 in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] {
+            posix_spawn_file_actions_addinherit_np(&actions, descriptor)
+        }
+
+        let argv = ([executable.path] + arguments).map { strdup($0) }
+        defer { for argument in argv { free(argument) } }
+        var pid: pid_t = 0
+        let spawned = posix_spawn(&pid, executable.path, &actions, &attributes, argv + [nil], environ)
+        guard spawned == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: spawned) ?? .EIO)
+        }
+        let child = pid
+        return await withCheckedContinuation { continuation in
+            Thread.detachNewThread {
+                var status: Int32 = 0
+                var reaped: pid_t
+                repeat { reaped = waitpid(child, &status, 0) } while reaped == -1 && errno == EINTR
+                // A failed wait must never read as success.
+                continuation.resume(returning: reaped == child ? exitStatus(status) : -1)
+            }
+        }
+    }
+
+    /// The exit code, or 128 plus the signal number for a program a signal ended, as a shell reports it.
+    static func exitStatus(_ waitStatus: Int32) -> Int32 {
+        let signal = waitStatus & 0x7f
+        return signal == 0 ? (waitStatus >> 8) & 0xff : 128 + signal
     }
 }
 
