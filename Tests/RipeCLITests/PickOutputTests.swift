@@ -62,6 +62,14 @@ struct PickOutputTests {
         #expect(text.contains("Not picking Ghostty: Ripe isn't sure it's outdated."))
     }
 
+    @Test func aHandOffWithTheOldVersionStillOpenSaysToReopen() {
+        let restart = "Tool is still running the version from before the update; quit and reopen it to use 2.0"
+        #expect(
+            renderer.renderOutcome(.handedOff("Homebrew updated it to 2.0", restart: restart))
+                == "  ✓ Homebrew updated it to 2.0\n  ! \(restart)")
+        #expect(renderer.renderOutcome(.handedOff("Homebrew updated it to 2.0")) == "  ✓ Homebrew updated it to 2.0")
+    }
+
     @Test func summaryCountsEachKindOfResult() {
         let plan = Self.plan("A", .homebrew(token: "a"))
         let summary = renderer.renderSummary([
