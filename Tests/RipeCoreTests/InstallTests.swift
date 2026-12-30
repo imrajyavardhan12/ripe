@@ -743,10 +743,11 @@ struct InstallerTests {
     /// Runs a hand-off whose tool puts `installs` in place, and returns the restart notice.
     func restartNotice(
         _ setup: Setup, apps: FakeApps, method: InstallPlan.Method = .homebrew(token: "tool"),
-        installs newVersion: String? = "2.0", alsoDuringUpdate: @escaping @Sendable () async -> Void = {}
+        onDiskAtHandOff: String = "1.0", installs newVersion: String? = "2.0",
+        alsoDuringUpdate: @escaping @Sendable () async -> Void = {}
     ) async throws -> String? {
         let sandbox = setup.sandbox
-        _ = try sandbox.app("Applications/Tool.app", version: "1.0")  // as planned, whatever ran before
+        _ = try sandbox.app("Applications/Tool.app", version: onDiskAtHandOff)  // the scan saw 1.0
         let runner = RecordingRunner {
             if let newVersion { _ = try sandbox.app("Applications/Tool.app", version: newVersion) }
             await alsoDuringUpdate()
@@ -792,6 +793,25 @@ struct InstallerTests {
         #expect(
             try await restartNotice(setup, apps: FakeApps(running: true), installs: nil) == nil,
             "brew changed nothing on disk")
+    }
+
+    @Test func anUpdateBeforeTheHandOffIsNotTheHandOffs() async throws {
+        // The scan saw 1.0, then the app updated itself to 2.0 and reopened (while the person
+        // answered the prompt, or during earlier picks). brew then changes nothing, or mas puts
+        // the same 2.0 back: the open copy already is 2.0, so no notice.
+        let setup = try await Setup()
+        defer { setup.sandbox.remove() }
+        #expect(
+            try await restartNotice(setup, apps: FakeApps(running: true), onDiskAtHandOff: "2.0", installs: nil)
+                == nil, "brew changed nothing")
+        #expect(
+            try await restartNotice(
+                setup, apps: FakeApps(running: true), method: .appStore(id: 1), onDiskAtHandOff: "2.0",
+                installs: "2.0") == nil, "mas reinstalled the same version")
+        // An update on disk the app hasn't reopened for, then a real hand-off: still worth saying.
+        #expect(
+            try await restartNotice(setup, apps: FakeApps(running: true), onDiskAtHandOff: "1.5", installs: "2.0")
+                == "Tool is still running the version from before the update; quit and reopen it to use 2.0")
     }
 
     @Test func appStoreWithoutMasOpensTheStore() async throws {

@@ -96,7 +96,7 @@ public struct Installer: Sendable {
         guard let brew = environment.tools.brew else {
             throw InstallError(.handOff, "`brew` isn't available")
         }
-        let open = await environment.apps.processes(of: plan.app)
+        let before = await openCopy(of: plan.app)
         // --greedy: an explicitly named auto-updating cask is still skipped without it.
         progress("brew upgrade --cask --greedy \(token)")
         let result = try await environment.runner.run(
@@ -107,14 +107,14 @@ public struct Installer: Sendable {
         let now = BundleInfo(url: plan.app.url)
         return .handedOff(
             "Homebrew updated it to \(now?.version.display ?? "the latest version")",
-            restart: await restartNotice(plan.app, openBefore: open, now: now))
+            restart: await restartNotice(plan.app, before: before, now: now))
     }
 
     private func handOffToAppStore(_ plan: InstallPlan, id: Int?, progress: (String) -> Void) async throws
         -> InstallOutcome
     {
         if let mas = environment.tools.mas, let id {
-            let open = await environment.apps.processes(of: plan.app)
+            let before = await openCopy(of: plan.app)
             progress("mas upgrade \(id)")
             let result = try await environment.runner.run(mas, ["upgrade", String(id)], interactive: true)
             guard result.succeeded else {
@@ -122,22 +122,38 @@ public struct Installer: Sendable {
             }
             return .handedOff(
                 "updated through the App Store (mas)",
-                restart: await restartNotice(plan.app, openBefore: open, now: BundleInfo(url: plan.app.url)))
+                restart: await restartNotice(plan.app, before: before, now: BundleInfo(url: plan.app.url)))
         }
         let page = id.map { "macappstore://apps.apple.com/app/id\($0)" } ?? "macappstore://showUpdatesPage"
         _ = try? await environment.runner.run(URL(filePath: "/usr/bin/open"), [page])
         return .needsYou("opened the App Store; click Update there (or `brew install mas` to let Ripe do it)")
     }
 
+    /// The app's processes and the bundle on disk right before a hand-off. Not the scan's version:
+    /// the app may have updated itself since (while the person answered the prompt, or during
+    /// earlier picks), and that's no change of brew's or mas's.
+    private struct OpenCopy {
+        var processes: Set<Int32>
+        var onDisk: BundleInfo?
+    }
+
+    private func openCopy(of app: InstalledApp) async -> OpenCopy {
+        // Processes first: an update landing between the two reads can then only hide a notice,
+        // never cause one (a new process would be paired with the old version on disk).
+        let processes = await environment.apps.processes(of: app)
+        return OpenCopy(processes: processes, onDisk: BundleInfo(url: app.url))
+    }
+
     /// After brew or mas: a process that was open before the update and is still running started
     /// from the old bundle, so the new version only takes effect once it's reopened. Said only when
-    /// the bundle on disk really changed and that same process is still there, so an app the
-    /// update quit, or one that reopened itself, gets no notice.
-    private func restartNotice(_ app: InstalledApp, openBefore: Set<Int32>, now: BundleInfo?) async -> String? {
-        guard !openBefore.isEmpty, let now, now.bundleID.lowercased() == app.bundleID.lowercased(),
-            now.version != app.bundleVersion
+    /// the hand-off really changed the bundle on disk and that same process is still there, so an
+    /// app the update quit, or one that reopened itself, gets no notice.
+    private func restartNotice(_ app: InstalledApp, before: OpenCopy, now: BundleInfo?) async -> String? {
+        func isTheApp(_ info: BundleInfo) -> Bool { info.bundleID.lowercased() == app.bundleID.lowercased() }
+        guard !before.processes.isEmpty, let then = before.onDisk, let now, isTheApp(then), isTheApp(now),
+            now.version != then.version
         else { return nil }
-        let stillOpen = openBefore.intersection(await environment.apps.processes(of: app))
+        let stillOpen = before.processes.intersection(await environment.apps.processes(of: app))
         guard !stillOpen.isEmpty else { return nil }
         return
             "\(app.name) is still running the version from before the update; quit and reopen it to use \(now.version.display)"
