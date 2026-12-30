@@ -170,7 +170,9 @@ struct PickRenderer {
         switch outcome {
         case .updated(let version, let trashed, let relaunched):
             "  \(terminal.style("✓", .green)) updated to \(version.display)\(relaunched ? " and reopened" : ""); previous version in the Trash (\(trashed.lastPathComponent))"
-        case .handedOff(let message): "  \(terminal.style("✓", .green)) \(message)"
+        case .handedOff(let message, let restart):
+            ["  \(terminal.style("✓", .green)) \(message)", restart.map { "  \(terminal.style("!", .yellow)) \($0)" }]
+                .compactMap { $0 }.joined(separator: "\n")
         case .needsYou(let message): "  \(terminal.style("→", .yellow)) \(message)"
         }
     }

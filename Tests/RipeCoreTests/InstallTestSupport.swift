@@ -81,6 +81,8 @@ actor FakeApps: RunningAppControl {
     /// Runs as the app quits: an app that installs its own update on quit.
     let onQuit: (@Sendable () -> Void)?
     private(set) var launched: [URL] = []
+    /// The process IDs while running.
+    private var processIDs: Set<Int32> = [100]
 
     init(running: Bool = false, refusesToQuit: Bool = false, onQuit: (@Sendable () -> Void)? = nil) {
         self.running = running
@@ -89,6 +91,9 @@ actor FakeApps: RunningAppControl {
     }
 
     func isRunning(_ app: InstalledApp) async -> Bool { running }
+    func processes(of app: InstalledApp) async -> Set<Int32> { running ? processIDs : [] }
+    /// The app quits and opens again by itself, as a new process.
+    func reopen() { processIDs = [processIDs.max().map { $0 + 1 } ?? 100] }
     func quit(_ app: InstalledApp, timeout: Duration) async -> Bool {
         if !refusesToQuit {
             running = false
@@ -115,8 +120,13 @@ struct FolderTrash: Trash {
 actor RecordingRunner: ProcessRunner {
     private(set) var commands: [[String]] = []
     var status: Int32 = 0
+    /// What the command does, like brew putting the new version in place.
+    let effect: (@Sendable () async throws -> Void)?
 
-    init(status: Int32 = 0) { self.status = status }
+    init(status: Int32 = 0, effect: (@Sendable () async throws -> Void)? = nil) {
+        self.status = status
+        self.effect = effect
+    }
 
     func run(_ executable: URL, _ arguments: [String], interactive: Bool) async throws -> ProcessResult {
         let tool = executable.lastPathComponent
@@ -124,6 +134,7 @@ actor RecordingRunner: ProcessRunner {
             return try await LiveProcessRunner().run(executable, arguments, interactive: interactive)
         }
         commands.append([tool] + arguments)
+        try await effect?()
         return ProcessResult(status: status, output: "", errorOutput: "")
     }
 }

@@ -740,6 +740,60 @@ struct InstallerTests {
         await #expect(throws: InstallError.self) { try await Installer(environment: environment).run(plan) }
     }
 
+    /// Runs a hand-off whose tool puts `installs` in place, and returns the restart notice.
+    func restartNotice(
+        _ setup: Setup, apps: FakeApps, method: InstallPlan.Method = .homebrew(token: "tool"),
+        installs newVersion: String? = "2.0", alsoDuringUpdate: @escaping @Sendable () async -> Void = {}
+    ) async throws -> String? {
+        let sandbox = setup.sandbox
+        _ = try sandbox.app("Applications/Tool.app", version: "1.0")  // as planned, whatever ran before
+        let runner = RecordingRunner {
+            if let newVersion { _ = try sandbox.app("Applications/Tool.app", version: newVersion) }
+            await alsoDuringUpdate()
+        }
+        var environment = setup.installer(apps: apps).environment
+        environment.runner = runner
+        environment.tools = HandOffTools(
+            brew: URL(filePath: "/opt/homebrew/bin/brew"), mas: URL(filePath: "/opt/homebrew/bin/mas"))
+        var plan = setup.plan
+        plan.method = method
+        guard case .handedOff(_, let restart) = try await Installer(environment: environment).run(plan) else {
+            Issue.record("expected a hand-off")
+            return nil
+        }
+        return restart
+    }
+
+    @Test func aHandOffSaysWhenTheOpenCopyIsStillTheOldVersion() async throws {
+        // brew and mas replace the bundle without quitting the app: AeroSpace kept running
+        // 0.22.2-Beta after `brew upgrade` put 0.23.0-Beta on disk, and Ripe only said "updated".
+        let setup = try await Setup()
+        defer { setup.sandbox.remove() }
+        let notice = "Tool is still running the version from before the update; quit and reopen it to use 2.0"
+        #expect(try await restartNotice(setup, apps: FakeApps(running: true)) == notice)
+        #expect(
+            try await restartNotice(setup, apps: FakeApps(running: true), method: .appStore(id: 1)) == notice, "mas")
+    }
+
+    @Test func noRestartNoticeUnlessTheOldProcessIsStillThere() async throws {
+        let setup = try await Setup()
+        defer { setup.sandbox.remove() }
+        #expect(try await restartNotice(setup, apps: FakeApps(running: false)) == nil, "wasn't open")
+
+        let quitByTheUpdate = FakeApps(running: true)
+        let quitNotice = try await restartNotice(setup, apps: quitByTheUpdate) {
+            _ = await quitByTheUpdate.quit(setup.installed, timeout: .zero)
+        }
+        #expect(quitNotice == nil, "the update quit it")
+
+        let reopened = FakeApps(running: true)
+        #expect(try await restartNotice(setup, apps: reopened) { await reopened.reopen() } == nil, "a new process")
+
+        #expect(
+            try await restartNotice(setup, apps: FakeApps(running: true), installs: nil) == nil,
+            "brew changed nothing on disk")
+    }
+
     @Test func appStoreWithoutMasOpensTheStore() async throws {
         let setup = try await Setup()
         defer { setup.sandbox.remove() }

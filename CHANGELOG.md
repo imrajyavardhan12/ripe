@@ -4,6 +4,9 @@ All notable changes to Ripe. The release workflow publishes each version's secti
 
 ## [Unreleased]
 
+**`ripe pick`**
+- When `brew` or `mas` updates an app that's open, `ripe pick` now says the open copy is still the old version: "AeroSpace is still running the version from before the update; quit and reopen it to use 0.23.0-Beta." Both replace the app on disk without quitting it, so the old version kept running while Ripe said only "updated". It says so only when that same process is still running, not when the update quit the app or the app reopened itself. Found updating AeroSpace.
+
 ## [0.5.1] - 2026-12-27
 
 **Fewer false updates**
