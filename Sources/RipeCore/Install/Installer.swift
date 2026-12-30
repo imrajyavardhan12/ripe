@@ -138,8 +138,9 @@ public struct Installer: Sendable {
     }
 
     private func openCopy(of app: InstalledApp) async -> OpenCopy {
-        // Processes first: an update landing between the two reads can then only hide a notice,
-        // never cause one (a new process would be paired with the old version on disk).
+        // Processes, then the bundle: keep this order. If the app updates itself and reopens just
+        // as Ripe looks, the new process is paired with the new version, so no notice. Read the
+        // other way round, it would be paired with the version before and blamed on brew.
         let processes = await environment.apps.processes(of: app)
         return OpenCopy(processes: processes, onDisk: BundleInfo(url: app.url))
     }

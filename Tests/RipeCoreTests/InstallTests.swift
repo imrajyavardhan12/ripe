@@ -808,6 +808,12 @@ struct InstallerTests {
             try await restartNotice(
                 setup, apps: FakeApps(running: true), method: .appStore(id: 1), onDiskAtHandOff: "2.0",
                 installs: "2.0") == nil, "mas reinstalled the same version")
+        // The app updates itself to 2.0 and reopens just as Ripe looks: the new process goes with
+        // 2.0 on disk. Reading the bundle before the processes would pair it with 1.0 and blame brew.
+        let sandbox = setup.sandbox
+        let reopensUpdated = FakeApps(
+            running: true, updatesAtFirstLook: { _ = try sandbox.app("Applications/Tool.app", version: "2.0") })
+        #expect(try await restartNotice(setup, apps: reopensUpdated, installs: nil) == nil, "updated as Ripe looked")
         // An update on disk the app hasn't reopened for, then a real hand-off: still worth saying.
         #expect(
             try await restartNotice(setup, apps: FakeApps(running: true), onDiskAtHandOff: "1.5", installs: "2.0")
